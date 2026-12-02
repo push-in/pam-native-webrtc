@@ -1,6 +1,10 @@
 {
     "name": "pushinbr/pam-native-webrtc",
     "description": "Native WebRTC peer connections, GPU video rendering and call audio routing for PAM Native.",
+    "homepage": "https://pamphp.com/native/plugin-catalog/",
+    "support": {
+        "docs": "https://pamphp.com/native/plugin-catalog/"
+    },
     "type": "pam-native-plugin",
     "keywords": ["pam-native", "webrtc", "video-call", "voice-call", "android", "ios"],
     "license": "Apache-2.0",
