@@ -54,6 +54,21 @@ class CameraRetryPolicyTest {
         assertTrue("a capture that ran again starts over", policy.cameraAvailable())
     }
 
+    /** A recovery that worked leaves no retry pending: the next loss has all three retries. */
+    @Test
+    fun aRecoveryThatWorkedLeavesTheNextLossAllItsRetries() {
+        val policy = CameraRetryPolicy()
+        assertTrue(policy.lost())
+        assertTrue(policy.cameraAvailable())
+        assertTrue("the first frame of the restarted capture", policy.settled())
+        assertTrue(policy.lost())
+        repeat(3) {
+            assertTrue("retry ${it + 1} after the next loss", policy.cameraAvailable())
+            assertFalse(policy.lost())
+        }
+        assertFalse(policy.cameraAvailable())
+    }
+
     @Test
     fun aLossWithoutARetryDoesNotCountAsAFailure() {
         val policy = CameraRetryPolicy()

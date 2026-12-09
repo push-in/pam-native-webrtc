@@ -361,10 +361,10 @@ class WebRtcInstrumentedTest {
      * T-Multi-Window_Resources). The capture feeding [preview] must stop while
      * the other client holds the camera, and come back once it is free.
      *
-     * This client lives in the capture's own process, so it has the capture's
-     * priority, and the newest client of a camera wins. The capture may then
-     * take the camera back before this client closes it, which an app with the
-     * top focus would not let happen: that is the recovery too.
+     * This client lives in the capture's own process, as pam-native-camera or
+     * pam-native-scanner would during a call, so it has the capture's priority
+     * and the newest client of a camera wins. The capture must leave the camera
+     * to it while it holds it, and take it back only once it is closed.
      */
     @SuppressLint("MissingPermission") // granted in grant()
     private fun takeCameraAwayAndGiveItBack(preview: RtcVideoContainer) {
@@ -375,7 +375,7 @@ class WebRtcInstrumentedTest {
         val opened = CountDownLatch(1)
         val device = AtomicReference<CameraDevice>()
         val failure = AtomicReference<String>()
-        // the capture took the camera back from this client (see above)
+        // the capture took the camera from this client while it held it (see above)
         val takenBack = AtomicBoolean(false)
         context.getSystemService(CameraManager::class.java).openCamera(
             cameraId,
@@ -417,8 +417,9 @@ class WebRtcInstrumentedTest {
 
     /**
      * Waits for a full second without a new frame, which shows the camera was
-     * taken away, or for the capture to take the camera back from the other
-     * client, which it can only do once it lost it.
+     * taken away. The capture taking the camera back from the other client,
+     * which still holds it, fails: a photo or a code scan of the same app would
+     * lose the camera in the middle of a call.
      */
     private fun waitUntilTakenAway(preview: RtcVideoContainer, takenBack: AtomicBoolean, cameraId: String) {
         val deadline = System.currentTimeMillis() + 5_000
@@ -427,7 +428,7 @@ class WebRtcInstrumentedTest {
         while (System.currentTimeMillis() < deadline) {
             Thread.sleep(100)
             if (takenBack.get()) {
-                return
+                fail("the capture took camera $cameraId back from another client of the app that still held it")
             }
             val now = preview.renderer.framesRendered
             if (now != last) {
@@ -437,10 +438,7 @@ class WebRtcInstrumentedTest {
                 return
             }
         }
-        fail(
-            "frames kept coming while the other client held camera $cameraId, and the capture never took it " +
-                "back from it: the camera service did not take the camera away",
-        )
+        fail("frames kept coming while the other client held camera $cameraId: the camera service did not take it away")
     }
 
     @Test
