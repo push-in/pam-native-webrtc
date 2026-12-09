@@ -54,9 +54,9 @@ The full walk-through (peer connection, group calls with `LocalMedia`, `RtcVideo
 
 | Platform | Support | Notes |
 | --- | --- | --- |
-| Android | API 24+ | WebRTC M124 (`org.jitsi:webrtc` 124.0.0) |
-| iOS | 15.0+ | GoogleWebRTC M124 (`stasel/WebRTC` Swift package); not validated on a device yet |
-| PAM Native | 1.0.35 to < 2.0.0 | From `pam-native.plugin.json`; PHP 8.5+ |
+| Android | API 24+ | WebRTC M155 (`org.jitsi:webrtc` 155.0.1) |
+| iOS | 15.0+ | WebRTC M155 (`stasel/WebRTC` 155.0.0 Swift package); not validated on a device yet |
+| PAM Native | 1.53.1 to < 2.0.0 | From `pam-native.plugin.json`; PHP 8.5+ |
 
 <a id="requirements"></a>
 ## <picture><img src=".github/assets/icons/shield.svg" width="22" height="22" alt=""></picture> Permissions and requirements
@@ -68,7 +68,7 @@ The full walk-through (peer connection, group calls with `LocalMedia`, `RtcVideo
 
 Request `PermissionKind::Microphone` (and `PermissionKind::Camera` for video) with the core `Permissions` API **before** `startLocal()`.
 
-- Android dependency `org.jitsi:webrtc:124.0.0` adds native libraries for each ABI; expect a few MB per ABI in the APK.
+- Android dependency `org.jitsi:webrtc:155.0.1` adds `libjingle_peerconnection_so.so` for each ABI: 12.6 MB on arm64-v8a, 7.1 MB on armeabi-v7a, 16.6 MB on x86_64 and 13.0 MB on x86 (uncompressed). The 64-bit libraries have 16 KB-aligned segments.
 - The iOS camera and microphone strings are identical to `pam-native-media`/`pam-native-camera` on purpose: the CLI fails the Info.plist merge when two plugins declare different values for the same key.
 - For incoming calls on iOS use `pushinbr/pam-native-calls` (CallKit). Apps cannot play the user's system ringtone; `CallAudio::ringtone()` plays an alert sound with vibration instead. With CallKit, start `CallAudio` after CallKit activates the audio session (`Notification.Name.pamCallAudioActivated`).
 
@@ -102,6 +102,7 @@ Request `PermissionKind::Microphone` (and `PermissionKind::Camera` for video) wi
 
 | `pushinbr/pam-native-webrtc` | `pushinbr/pam-native` | Android | iOS |
 | --- | --- | --- | --- |
+| 0.4.0 | `>=1.53.1 <2.0.0` (tested with 1.55.0) | API 24+, WebRTC M155 | 15+, WebRTC M155 |
 | 0.3.0 | `>=1.0.35 <2.0.0` (tested with 1.14.x) | API 26+, WebRTC M124 | 15+, GoogleWebRTC M124 |
 | 0.2.1 | `>=1.0.35 <2.0.0` (tested with 1.14.x) | API 26+, WebRTC M124 | 15+, GoogleWebRTC M124 |
 | 0.2.0 | `>=1.0.35 <2.0.0` | API 26+ | 15+ (Info.plist strings conflict with `pam-native-media`) |

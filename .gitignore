@@ -4,3 +4,4 @@
 /android/.gradle/
 /android/.kotlin/
 /android/local.properties
+/.pam-native/

@@ -1,0 +1,183 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  contracts:
+    name: PHP contracts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+          tools: composer:v2
+          coverage: none
+      - run: composer validate --strict --no-check-lock
+      - run: composer update --prefer-dist --no-interaction --no-progress
+      - run: composer test
+
+  android:
+    name: Android compile, lint and loopback call (API 34)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+          tools: composer:v2
+          coverage: none
+      # The module compiles against the core's plugin-api, so build it with the
+      # pushinbr/pam-native release that `composer require` picks.
+      - name: Resolve the PAM Native core
+        id: core
+        run: |
+          set -euo pipefail
+          composer update --no-install --no-plugins --no-scripts --no-interaction --no-progress
+          version=$(jq -r '.packages[] | select(.name == "pushinbr/pam-native") | .version' composer.lock)
+          ref=$(jq -r '.packages[] | select(.name == "pushinbr/pam-native") | .source.reference' composer.lock)
+          if [ -z "$ref" ] || [ "$ref" = null ]; then
+            echo "::error::pushinbr/pam-native is missing from the resolved lock"
+            exit 1
+          fi
+          echo "Building against pushinbr/pam-native ${version} (${ref})" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "ref=${ref}" >>"$GITHUB_OUTPUT"
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          repository: push-in/pam-native
+          ref: ${{ steps.core.outputs.ref }}
+          path: .pam-native-core
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      - name: Install the Android platform
+        run: sdkmanager "platforms;android-36"
+      # repo.maven.apache.org answers GitHub runners 429 for minutes at a time;
+      # Google's public mirror serves the same artifacts (same checksums).
+      - name: Route Maven Central through Google's mirror
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.gradle/init.d"
+          cat >"$HOME/.gradle/init.d/maven-central-mirror.gradle" <<'GRADLE'
+          def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+          def central = { repo ->
+              repo instanceof MavenArtifactRepository &&
+                  repo.url.toString().replaceAll('/+$', '') == 'https://repo.maven.apache.org/maven2'
+          }
+          def redirect = { repositories ->
+              repositories.configureEach { repo -> if (central(repo)) repo.url = mirror }
+          }
+          beforeSettings { settings ->
+              redirect(settings.buildscript.repositories)
+              redirect(settings.pluginManagement.repositories)
+              redirect(settings.dependencyResolutionManagement.repositories)
+          }
+          allprojects {
+              redirect(buildscript.repositories)
+              redirect(repositories)
+          }
+          GRADLE
+      # Also builds the instrumentation APK, so the emulator step only installs and runs it.
+      - name: Compile and lint the module
+        run: |
+          set -uo pipefail
+          # Retry only transient repository errors, never compile or lint failures.
+          for attempt in 1 2 3; do
+            .pam-native-core/android/gradlew -p android --no-daemon --console=plain \
+              -PpamNativeAndroid="$GITHUB_WORKSPACE/.pam-native-core/android" \
+              assembleDebug assembleDebugAndroidTest lintDebug 2>&1 | tee gradle.log
+            status=${PIPESTATUS[0]}
+            [ "$status" -eq 0 ] && exit 0
+            if [ "$attempt" -eq 3 ] || ! grep -Eq 'status code (429|5[0-9][0-9]) from server|Too Many Requests|Read timed out|Connect timed out' gradle.log; then
+              exit "$status"
+            fi
+            echo "Transient repository error; retrying in $((attempt * 30)) seconds"
+            sleep $((attempt * 30))
+          done
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      # WebRtcInstrumentedTest: a loopback call between two sessions, with the
+      # emulated cameras and microphone, remote video rendered and stats read.
+      - name: Run the instrumented tests
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back emulated -camera-front emulated
+          script: .pam-native-core/android/gradlew -p android --no-daemon --console=plain -PpamNativeAndroid="$GITHUB_WORKSPACE/.pam-native-core/android" connectedDebugAndroidTest
+      - name: Keep the lint and test reports
+        if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        with:
+          name: android-reports
+          path: android/build/reports/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  ios:
+    name: iOS compile (Simulator)
+    runs-on: macos-26
+    timeout-minutes: 40
+    env:
+      # `pam-native plugin:harness` ships with pushinbr/pam-native 1.55.1. Until
+      # that release, the CLI of this push-in/pam-native commit (pam-native#320,
+      # merged with a merge commit) generates the harness. Move to the release tag
+      # once it is out.
+      PAM_NATIVE_REF: 9f855613bf6633e001694ecf0fe9faf1574b5cc4
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          repository: push-in/pam-native
+          ref: ${{ env.PAM_NATIVE_REF }}
+          path: .pam-native-core
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+          coverage: none
+      # The PamNativePlugins package that ios:prepare generates for an app with
+      # this plugin, on the core's PamNative package.
+      - name: Generate the plugin harness
+        env:
+          PAM_NATIVE_HOME: ${{ github.workspace }}/.pam-native-core
+        run: php .pam-native-core/packages/native/bin/pam-native plugin:harness .
+      - name: Resolve Swift packages
+        working-directory: .pam-native/harness/PamNativeHarness
+        run: swift package resolve
+      - name: Build for the iOS Simulator
+        working-directory: .pam-native/harness/PamNativeHarness
+        run: >-
+          xcodebuild
+          -scheme PamNativeHarness
+          -destination 'generic/platform=iOS Simulator'
+          CODE_SIGNING_ALLOWED=NO
+          build

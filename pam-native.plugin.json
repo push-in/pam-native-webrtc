@@ -29,7 +29,7 @@
             "android.permission.VIBRATE"
         ],
         "dependencies": [
-            "org.jitsi:webrtc:124.0.0"
+            "org.jitsi:webrtc:155.0.1"
         ],
         "sourceDirs": [
             "android/src/main/kotlin"
@@ -46,8 +46,8 @@
             {
                 "url": "https://github.com/stasel/WebRTC.git",
                 "requirement": {
-                    "kind": 2,
-                    "value": "124.0.0"
+                    "kind": 1,
+                    "value": "155.0.0"
                 },
                 "products": [
                     "WebRTC"
