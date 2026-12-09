@@ -17,6 +17,7 @@ import dev.pam.nativeapp.protocol.WireMap
 import dev.pam.nativeapp.protocol.WireValue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -359,6 +360,11 @@ class WebRtcInstrumentedTest {
      * neighbour takes the top focus and opens the camera (Play's Tier 3,
      * T-Multi-Window_Resources). The capture feeding [preview] must stop while
      * the other client holds the camera, and come back once it is free.
+     *
+     * This client lives in the capture's own process, so it has the capture's
+     * priority, and the newest client of a camera wins. The capture may then
+     * take the camera back before this client closes it, which an app with the
+     * top focus would not let happen: that is the recovery too.
      */
     @SuppressLint("MissingPermission") // granted in grant()
     private fun takeCameraAwayAndGiveItBack(preview: RtcVideoContainer) {
@@ -369,6 +375,8 @@ class WebRtcInstrumentedTest {
         val opened = CountDownLatch(1)
         val device = AtomicReference<CameraDevice>()
         val failure = AtomicReference<String>()
+        // the capture took the camera back from this client (see above)
+        val takenBack = AtomicBoolean(false)
         context.getSystemService(CameraManager::class.java).openCamera(
             cameraId,
             object : CameraDevice.StateCallback() {
@@ -377,15 +385,17 @@ class WebRtcInstrumentedTest {
                     opened.countDown()
                 }
 
-                override fun onDisconnected(camera: CameraDevice) {
-                    camera.close()
-                    failure.compareAndSet(null, "disconnected")
-                    opened.countDown()
-                }
+                override fun onDisconnected(camera: CameraDevice) = lost(camera, "disconnected")
 
-                override fun onError(camera: CameraDevice, error: Int) {
+                override fun onError(camera: CameraDevice, error: Int) = lost(camera, "error $error")
+
+                private fun lost(camera: CameraDevice, reason: String) {
                     camera.close()
-                    failure.compareAndSet(null, "error $error")
+                    if (device.get() != null) {
+                        takenBack.set(true)
+                    } else {
+                        failure.compareAndSet(null, reason)
+                    }
                     opened.countDown()
                 }
             },
@@ -394,7 +404,7 @@ class WebRtcInstrumentedTest {
         try {
             assertTrue("the other client never opened camera $cameraId", opened.await(10, TimeUnit.SECONDS))
             assertNull("the other client could not open camera $cameraId", failure.get())
-            waitForNoFrames(preview)
+            waitUntilTakenAway(preview, takenBack, cameraId)
         } finally {
             device.get()?.close()
             thread.quitSafely()
@@ -405,13 +415,20 @@ class WebRtcInstrumentedTest {
         }
     }
 
-    /** Waits for a full second without a new frame, which shows the camera was taken away. */
-    private fun waitForNoFrames(preview: RtcVideoContainer) {
+    /**
+     * Waits for a full second without a new frame, which shows the camera was
+     * taken away, or for the capture to take the camera back from the other
+     * client, which it can only do once it lost it.
+     */
+    private fun waitUntilTakenAway(preview: RtcVideoContainer, takenBack: AtomicBoolean, cameraId: String) {
         val deadline = System.currentTimeMillis() + 5_000
         var last = preview.renderer.framesRendered
         var quietSince = System.currentTimeMillis()
         while (System.currentTimeMillis() < deadline) {
             Thread.sleep(100)
+            if (takenBack.get()) {
+                return
+            }
             val now = preview.renderer.framesRendered
             if (now != last) {
                 last = now
@@ -420,7 +437,10 @@ class WebRtcInstrumentedTest {
                 return
             }
         }
-        fail("frames kept coming while the other client held the camera: the camera service did not take it away")
+        fail(
+            "frames kept coming while the other client held camera $cameraId, and the capture never took it " +
+                "back from it: the camera service did not take the camera away",
+        )
     }
 
     @Test
