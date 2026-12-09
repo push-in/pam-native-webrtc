@@ -18,8 +18,14 @@ import org.webrtc.CameraVideoCapturer
  * become available, or for the camera access priorities to change (the app
  * got the top focus back), and asks its owner to start the capture again.
  *
+ * A camera that becomes available is reopened only after [REOPEN_DELAY_MS],
+ * and only if it is still available then. The camera service may report it
+ * available for a moment while it hands it to another client of this same
+ * app (pam-native-camera, pam-native-scanner): that client has the capture's
+ * priority, and reopening at once would take the camera from it.
+ *
  * It listens only while a capture is lost: the first frame of the restarted
- * capture, the owner turning the camera off and closing all stop it.
+ * capture and the owner turning the camera off stop it; [close] ends it.
  */
 internal class CameraRecovery(
     context: Context,
@@ -33,16 +39,29 @@ internal class CameraRecovery(
     private val lock = Any()
     private val policy = CameraRetryPolicy()
     private var camera: String? = null
+    private var closed = false
+
+    /** On the main thread: the lost camera stayed available for [REOPEN_DELAY_MS]. */
+    private val reopen = Runnable {
+        if (synchronized(lock) { !closed && policy.cameraAvailable() }) onRetry()
+    }
 
     private val availability = object : CameraManager.AvailabilityCallback() {
         override fun onCameraAvailable(cameraId: String) {
-            val retry = synchronized(lock) { cameraId == camera && policy.cameraAvailable() }
-            if (retry) onRetry()
+            if (synchronized(lock) { !closed && cameraId == camera }) {
+                main.removeCallbacks(reopen)
+                main.postDelayed(reopen, REOPEN_DELAY_MS)
+            }
+        }
+
+        // Another client opened it within the delay: the release was not real.
+        override fun onCameraUnavailable(cameraId: String) {
+            if (synchronized(lock) { cameraId == camera }) main.removeCallbacks(reopen)
         }
 
         // API 29+: the app became (or stopped being) the top-focused one.
         override fun onCameraAccessPrioritiesChanged() {
-            if (synchronized(lock) { policy.prioritiesChanged() }) onRetry()
+            if (synchronized(lock) { !closed && policy.prioritiesChanged() }) onRetry()
         }
     }
 
@@ -60,15 +79,28 @@ internal class CameraRecovery(
 
     override fun onCameraClosed() = Unit
 
-    /** Stops waiting for the camera: a frame arrived, or the owner turned the camera off or closed. */
+    /** Stops waiting for the camera: a frame arrived, or the owner turned the camera off. */
     fun stop() {
+        main.removeCallbacks(reopen)
         if (synchronized(lock) { policy.settled() }) manager.unregisterAvailabilityCallback(availability)
     }
 
+    /** The owner closed for good: stops waiting, and a loss reported later does nothing. */
+    fun close() {
+        synchronized(lock) { closed = true }
+        stop()
+    }
+
     private fun lost() {
+        if (synchronized(lock) { closed }) return
         onLost()
         // Registering reports the cameras that are available right now.
-        if (synchronized(lock) { policy.lost() }) manager.registerAvailabilityCallback(availability, main)
+        if (synchronized(lock) { !closed && policy.lost() }) manager.registerAvailabilityCallback(availability, main)
+    }
+
+    internal companion object {
+        /** How long a lost camera must stay available before the capture reopens it. */
+        const val REOPEN_DELAY_MS = 400L
     }
 }
 

@@ -311,7 +311,7 @@ class RtcSession internal constructor(
     internal fun close() {
         if (closed) return
         closed = true
-        recovery.stop()
+        recovery.close()
         events.close()
         // A shared stream outlives its peers: only this peer's senders go away with it.
         localMedia?.detach(this)

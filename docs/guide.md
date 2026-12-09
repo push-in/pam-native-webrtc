@@ -92,6 +92,9 @@ $media->close();                          // end of call: detaches remaining pee
   itself once the camera is free or your app is the top-focused one again.
   The tracks stay the same, so peers and renderers need nothing; the same
   holds for a peer's own capture. `enableCamera(false)` stops the wait.
+  Another camera of your own app (a photo with `pam-native-camera`, a code
+  scan with `pam-native-scanner`) keeps the camera while it is open, and the
+  call takes it back once that one closes.
 - `LocalMedia` ids share the namespace of peer ids (`media-…` by default).
 
 ## Video

@@ -11,7 +11,11 @@
   T-Multi-Window_Resources). The capture of a `LocalMedia` stream and a
   peer's own capture now start again once the camera is free or the app is
   the top-focused one again. A camera that fails as it opens is retried three
-  times in a row, then only when the app gets the top focus back.
+  times in a row, then only when the app gets the top focus back. A camera of
+  the app itself (a photo or a code scan during the call) keeps the camera
+  while it holds it: a camera that becomes available is reopened only once it
+  stayed available for 400 ms, since the camera service reports it available
+  for a moment while it hands it to the app's other client.
 
 ## 0.4.0 - 2026-12-09
 

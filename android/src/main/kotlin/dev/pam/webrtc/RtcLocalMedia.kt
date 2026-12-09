@@ -196,7 +196,7 @@ class RtcLocalMedia internal constructor(
     internal fun close() {
         if (closed) return
         closed = true
-        recovery.stop()
+        recovery.close()
         val sessions = attached.toList()
         attached.clear()
         sessions.forEach { it.detachLocalMedia(this) }
