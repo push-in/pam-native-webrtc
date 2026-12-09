@@ -5,7 +5,10 @@
 ### Security
 
 - libwebrtc M124 → M155 on both platforms: Android `org.jitsi:webrtc` 124.0.0
-  → 155.0.1, iOS `stasel/WebRTC` 124.0.0 → 155.0.0 (up to the next major).
+  → 155.0.1, iOS `stasel/WebRTC` 124.0.0 → 155.0.0. The iOS package is now
+  pinned to that exact release, as Android already was: a new resolution no
+  longer picks a later 155.x without a plugin release (`pam mobile audit`
+  reported the range as `ios.dependency-unpinned`).
   The 31 milestones carry the upstream WebRTC fixes in the RTP/SDP parsers,
   codecs and DTLS, the code a remote peer reaches.
 

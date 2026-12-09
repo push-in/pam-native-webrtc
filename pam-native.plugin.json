@@ -46,7 +46,7 @@
             {
                 "url": "https://github.com/stasel/WebRTC.git",
                 "requirement": {
-                    "kind": 2,
+                    "kind": 1,
                     "value": "155.0.0"
                 },
                 "products": [
