@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Android: the camera comes back after another app takes it. Since Android 10
+  the top-focused app of a split screen has priority on the camera; when it
+  opened the camera, libwebrtc's capturer stopped for good, and the local video
+  stayed frozen for the preview and every peer (Google Play's Tier 3,
+  T-Multi-Window_Resources). The capture of a `LocalMedia` stream and a
+  peer's own capture now start again once the camera is free or the app is
+  the top-focused one again. A camera that fails as it opens is retried three
+  times in a row, then only when the app gets the top focus back.
+
 ## 0.4.0 - 2026-12-09
 
 ### Security
