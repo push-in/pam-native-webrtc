@@ -26,7 +26,7 @@ android {
 
 dependencies {
     api(project(":plugin-api"))
-    implementation("org.jitsi:webrtc:124.0.0")
+    implementation("org.jitsi:webrtc:155.0.1")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     androidTestImplementation("androidx.test:runner:1.7.0")
 }

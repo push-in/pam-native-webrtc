@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+### Security
+
+- libwebrtc M124 → M155 on both platforms: Android `org.jitsi:webrtc` 124.0.0
+  → 155.0.1, iOS `stasel/WebRTC` 124.0.0 → 155.0.0 (up to the next major).
+  The 31 milestones carry the upstream WebRTC fixes in the RTP/SDP parsers,
+  codecs and DTLS, the code a remote peer reaches.
+
+### Changed
+
+- No plugin API changes. The Kotlin sources compile and pass lint unchanged
+  against 155.0.1, and every WebRTC Objective-C API the Swift sources use is
+  still declared in the M155 framework.
+- Android: `libjingle_peerconnection_so.so` grows from 11.4 to 12.6 MB on
+  arm64-v8a (7.1 MB on armeabi-v7a). arm64-v8a and x86_64 keep 16 KB-aligned
+  segments.
+- README: the PAM Native range is `>=1.53.1 <2.0.0`, as the manifest
+  requires since 0.3.2.
+
 ## 0.3.4 - 2026-11-18
 
 - Fixed: an incoming call rings like the system ringer (speaker, ring volume) and enters communication mode when the ringtone stops.
