@@ -87,6 +87,14 @@ $media->close();                          // end of call: detaches remaining pee
   uses a stream act on the stream (every peer), so 1:1 code keeps working.
 - `switchCamera()` fails while the camera is off; toggles keep the same track,
   so remote renderers never rebind.
+- When another app takes the camera (on Android 10+, the top-focused app of a
+  split screen has priority on it), the capture stops and starts again by
+  itself once the camera is free or your app is the top-focused one again.
+  The tracks stay the same, so peers and renderers need nothing; the same
+  holds for a peer's own capture. `enableCamera(false)` stops the wait.
+  Another camera of your own app (a photo with `pam-native-camera`, a code
+  scan with `pam-native-scanner`) keeps the camera while it is open, and the
+  call takes it back once that one closes.
 - `LocalMedia` ids share the namespace of peer ids (`media-…` by default).
 
 ## Video

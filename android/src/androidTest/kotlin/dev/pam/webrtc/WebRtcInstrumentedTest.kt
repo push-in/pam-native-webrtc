@@ -1,9 +1,13 @@
 package dev.pam.webrtc
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
+import android.hardware.camera2.CameraDevice
+import android.hardware.camera2.CameraManager
 import android.media.AudioManager
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.Looper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -13,6 +17,7 @@ import dev.pam.nativeapp.protocol.WireMap
 import dev.pam.nativeapp.protocol.WireValue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -21,6 +26,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -313,6 +319,129 @@ class WebRtcInstrumentedTest {
     }
 
     @Test
+    fun sharedCaptureComesBackAfterAnotherClientTookTheCamera() {
+        val created = media(
+            "mediaCreate",
+            "local",
+            "video" to WireValue.Flag(true),
+            "facing" to WireValue.Integer(1),
+            "width" to WireValue.Integer(640),
+            "height" to WireValue.Integer(480),
+            "fps" to WireValue.Integer(15),
+        )
+        assertTrue(created.message, created.ok)
+        assertTrue(media("mediaStart", "local").ok)
+        val factory = RtcVideoViewFactory(context)
+        val preview = renderer(factory, "local", 1)
+        waitUntil(15_000) { preview.renderer.framesRendered > 3 }
+
+        takeCameraAwayAndGiveItBack(preview)
+        assertTrue(WebRtcRuntime.media("local")!!.isCapturing())
+        onMain { factory.release(preview) }
+    }
+
+    @Test
+    fun ownCaptureComesBackAfterAnotherClientTookTheCamera() {
+        create("solo", video = true)
+        assertTrue(rtc("startLocal", "solo").ok)
+        val factory = RtcVideoViewFactory(context)
+        val preview = renderer(factory, "solo", 1)
+        waitUntil(15_000) { preview.renderer.framesRendered > 3 }
+
+        takeCameraAwayAndGiveItBack(preview)
+        assertTrue(WebRtcRuntime.session("solo")!!.isCapturing())
+        onMain { factory.release(preview) }
+    }
+
+    /**
+     * Opens the front camera (the one `facing` 1 picks) from this process, as a
+     * second client, then closes it. The camera service disconnects the older
+     * client of the same app, as it disconnects an app whose split-screen
+     * neighbour takes the top focus and opens the camera (Play's Tier 3,
+     * T-Multi-Window_Resources). The capture feeding [preview] must stop while
+     * the other client holds the camera, and come back once it is free.
+     *
+     * This client lives in the capture's own process, as pam-native-camera or
+     * pam-native-scanner would during a call, so it has the capture's priority
+     * and the newest client of a camera wins. The capture must leave the camera
+     * to it while it holds it, and take it back only once it is closed.
+     */
+    @SuppressLint("MissingPermission") // granted in grant()
+    private fun takeCameraAwayAndGiveItBack(preview: RtcVideoContainer) {
+        val enumerator = org.webrtc.Camera2Enumerator(context)
+        val cameraId = enumerator.deviceNames.firstOrNull { enumerator.isFrontFacing(it) }
+            ?: enumerator.deviceNames.first()
+        val thread = HandlerThread("PamRtcOtherClient").apply { start() }
+        val opened = CountDownLatch(1)
+        val device = AtomicReference<CameraDevice>()
+        val failure = AtomicReference<String>()
+        // the capture took the camera from this client while it held it (see above)
+        val takenBack = AtomicBoolean(false)
+        context.getSystemService(CameraManager::class.java).openCamera(
+            cameraId,
+            object : CameraDevice.StateCallback() {
+                override fun onOpened(camera: CameraDevice) {
+                    device.set(camera)
+                    opened.countDown()
+                }
+
+                override fun onDisconnected(camera: CameraDevice) = lost(camera, "disconnected")
+
+                override fun onError(camera: CameraDevice, error: Int) = lost(camera, "error $error")
+
+                private fun lost(camera: CameraDevice, reason: String) {
+                    camera.close()
+                    if (device.get() != null) {
+                        takenBack.set(true)
+                    } else {
+                        failure.compareAndSet(null, reason)
+                    }
+                    opened.countDown()
+                }
+            },
+            Handler(thread.looper),
+        )
+        try {
+            assertTrue("the other client never opened camera $cameraId", opened.await(10, TimeUnit.SECONDS))
+            assertNull("the other client could not open camera $cameraId", failure.get())
+            waitUntilTakenAway(preview, takenBack, cameraId)
+        } finally {
+            device.get()?.close()
+            thread.quitSafely()
+        }
+        val stoppedAt = preview.renderer.framesRendered
+        waitUntil(15_000, "the capture did not come back within 15 s after the other client closed camera $cameraId") {
+            preview.renderer.framesRendered > stoppedAt + 5
+        }
+    }
+
+    /**
+     * Waits for a full second without a new frame, which shows the camera was
+     * taken away. The capture taking the camera back from the other client,
+     * which still holds it, fails: a photo or a code scan of the same app would
+     * lose the camera in the middle of a call.
+     */
+    private fun waitUntilTakenAway(preview: RtcVideoContainer, takenBack: AtomicBoolean, cameraId: String) {
+        val deadline = System.currentTimeMillis() + 5_000
+        var last = preview.renderer.framesRendered
+        var quietSince = System.currentTimeMillis()
+        while (System.currentTimeMillis() < deadline) {
+            Thread.sleep(100)
+            if (takenBack.get()) {
+                fail("the capture took camera $cameraId back from another client of the app that still held it")
+            }
+            val now = preview.renderer.framesRendered
+            if (now != last) {
+                last = now
+                quietSince = System.currentTimeMillis()
+            } else if (System.currentTimeMillis() - quietSince >= 1_000) {
+                return
+            }
+        }
+        fail("frames kept coming while the other client held camera $cameraId: the camera service did not take it away")
+    }
+
+    @Test
     fun sharedPeerWithoutItsStreamFailsToStart() {
         createShared("orphan", "missing")
         val started = rtc("startLocal", "orphan")
@@ -438,12 +567,16 @@ class WebRtcInstrumentedTest {
         return result.get()
     }
 
-    private fun waitUntil(timeoutMillis: Long, condition: () -> Boolean) {
+    private fun waitUntil(
+        timeoutMillis: Long,
+        message: String = "Condition not met within ${timeoutMillis}ms",
+        condition: () -> Boolean,
+    ) {
         val deadline = System.currentTimeMillis() + timeoutMillis
         while (System.currentTimeMillis() < deadline) {
             if (condition()) return
             Thread.sleep(50)
         }
-        assertTrue("Condition not met within ${timeoutMillis}ms", condition())
+        assertTrue(message, condition())
     }
 }

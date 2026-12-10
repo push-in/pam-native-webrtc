@@ -75,6 +75,14 @@ class RtcLocalMedia internal constructor(
     @Volatile
     private var closed = false
 
+    // Both callbacks hop to the executor: libwebrtc reports a lost camera while
+    // it holds its own state lock, which setCamera() takes under [lock].
+    private val recovery = CameraRecovery(
+        context,
+        onLost = { runCatching { executor.execute { synchronized(lock) { capturing = false } } } },
+        onRetry = { runCatching { executor.execute(::restartCapture) } },
+    )
+
     val hasVideo: Boolean get() = config.video
 
     fun isCapturing(): Boolean = capturing
@@ -103,7 +111,7 @@ class RtcLocalMedia internal constructor(
                 val source = factory.createVideoSource(false).also { videoSource = it }
                 val helper = SurfaceTextureHelper.create("PamRtcMediaCapture-$id", WebRtcRuntime.egl.eglBaseContext)
                     .also { textureHelper = it }
-                capturer = (enumerator.createCapturer(wanted, null) ?: throw IllegalStateException("Could not open camera")).also {
+                capturer = (enumerator.createCapturer(wanted, recovery) ?: throw IllegalStateException("Could not open camera")).also {
                     it.initialize(helper, context, source.capturerObserver)
                     capturersOpened++
                     if (cameraEnabled) {
@@ -146,9 +154,20 @@ class RtcLocalMedia internal constructor(
                 if (enabled) camera.startCapture(config.width, config.height, config.fps) else camera.stopCapture()
                 capturing = enabled
             }
+            if (!enabled) recovery.stop()
             videoTrack?.setEnabled(enabled)
         }
         completion.success(snapshot())
+    }
+
+    /** Starts the capture again after the camera was taken away (see [CameraRecovery]). */
+    private fun restartCapture() {
+        synchronized(lock) {
+            val camera = capturer ?: return
+            if (closed || !cameraEnabled || capturing) return
+            camera.startCapture(config.width, config.height, config.fps)
+            capturing = true
+        }
     }
 
     internal fun switchCamera(completion: ModuleCompletion) {
@@ -177,6 +196,7 @@ class RtcLocalMedia internal constructor(
     internal fun close() {
         if (closed) return
         closed = true
+        recovery.close()
         val sessions = attached.toList()
         attached.clear()
         sessions.forEach { it.detachLocalMedia(this) }

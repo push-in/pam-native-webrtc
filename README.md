@@ -90,6 +90,7 @@ Request `PermissionKind::Microphone` (and `PermissionKind::Camera` for video) wi
 ## <picture><img src=".github/assets/icons/bug.svg" width="22" height="22" alt=""></picture> Limits and troubleshooting
 
 - **`startLocal()` fails with a camera error:** the camera permission was not granted, or another app holds the camera.
+- **Local video froze while another app used the camera (Android):** since 0.4.1 the capture starts again by itself once the camera is free or the app is the top-focused one again in split screen; 0.4.0 and older need `enableCamera(false)` then `enableCamera(true)`.
 - **No audio on Bluetooth (Android 12+):** routing uses `setCommunicationDevice`; the headset must be connected and support calls (SCO/LE). Call `bluetooth(false)` to force built-in outputs.
 - **Connection stays `Connecting` on mobile networks:** add a TURN server; test with `relayOnly()` and check `RtcStats::$relayed`.
 - **Video view is black:** render `RtcVideoView` with an explicit size (or absolute fill); the session id must match the `PeerConnection` id.

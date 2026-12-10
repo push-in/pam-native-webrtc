@@ -54,7 +54,14 @@ class RtcSession internal constructor(
     private var audioSource: AudioSource? = null
     private var localAudio: AudioTrack? = null
     private var capturing = false
+    private var cameraOn = true
     private var front = config.facing != FACING_BACK
+    // The capture state lives on the executor; libwebrtc reports a lost camera on its camera thread.
+    private val recovery = CameraRecovery(
+        context,
+        onLost = { runCatching { executor.execute { capturing = false } } },
+        onRetry = { runCatching { executor.execute(::restartOwnCapture) } },
+    )
     @Volatile
     private var sharedAudioSender: RtpSender? = null
 
@@ -172,7 +179,7 @@ class RtcSession internal constructor(
             val source = factory.createVideoSource(false).also { videoSource = it }
             val helper = SurfaceTextureHelper.create("PamRtcCapture-$id", WebRtcRuntime.egl.eglBaseContext)
                 .also { textureHelper = it }
-            capturer = (enumerator.createCapturer(wanted, null) ?: throw IllegalStateException("Could not open camera")).also {
+            capturer = (enumerator.createCapturer(wanted, recovery) ?: throw IllegalStateException("Could not open camera")).also {
                 it.initialize(helper, context, source.capturerObserver)
                 it.startCapture(config.width, config.height, config.fps)
             }
@@ -223,13 +230,23 @@ class RtcSession internal constructor(
     }
 
     private fun setOwnCamera(enabled: Boolean, completion: ModuleCompletion) = execute(completion) {
+        cameraOn = enabled
         val camera = capturer
         if (camera != null && enabled != capturing) {
             if (enabled) camera.startCapture(config.width, config.height, config.fps) else camera.stopCapture()
             capturing = enabled
         }
+        if (!enabled) recovery.stop()
         localVideo?.setEnabled(enabled)
         completion.success()
+    }
+
+    /** Starts this session's own capture again after the camera was taken away (see [CameraRecovery]). */
+    private fun restartOwnCapture() {
+        val camera = capturer ?: return
+        if (closed || !cameraOn || capturing) return
+        camera.startCapture(config.width, config.height, config.fps)
+        capturing = true
     }
 
     internal fun switchCamera(completion: ModuleCompletion) {
@@ -294,6 +311,7 @@ class RtcSession internal constructor(
     internal fun close() {
         if (closed) return
         closed = true
+        recovery.close()
         events.close()
         // A shared stream outlives its peers: only this peer's senders go away with it.
         localMedia?.detach(this)
