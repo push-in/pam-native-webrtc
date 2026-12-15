@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.5.0 - Unreleased
+
+### Changed
+
+- iOS: `UIBackgroundModes` `audio` is the `backgroundAudio` option, off by default
+  (push-in/pam-team#741). Every app with the plugin declared it, and App Review rejects apps that
+  declare background audio without playing it in the background (guideline 2.5.4).
+  `pushinbr/pam-native-calls` declares the mode itself. Requires PAM Native 1.57.0 or later
+  (plugin options).
+
+### Upgrading
+
+An app that keeps call audio running in the background without `pam-native-calls` adds the option to
+its `pam-native.json`:
+
+```json
+{
+    "plugins": {
+        "webrtc": {
+            "backgroundAudio": true
+        }
+    }
+}
+```
+
 ## 0.4.1 - 2026-12-10
 
 ### Fixed

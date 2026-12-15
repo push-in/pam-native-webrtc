@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Merged only into apps with "plugins": {"webrtc": {"backgroundAudio": true}}
+     (pushinbr/pam-native-calls declares the mode itself). -->
 <plist version="1.0">
 <dict>
     <key>UIBackgroundModes</key>
