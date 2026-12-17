@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.2 - 2026-12-17
+
+### Fixed
+
+- Android: release builds with R8 compile again. libwebrtc 155 ships
+  `Dav1dDecoderJni`, which refers to a class that is not in the library
+  (`Dav1dDecoder$Natives`), and R8 stopped with "Missing classes detected".
+  Nothing in the library uses it; the plugin's consumer rules now say so.
+
 ## 0.4.1 - 2026-12-10
 
 ### Fixed
