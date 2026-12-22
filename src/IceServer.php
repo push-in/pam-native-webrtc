@@ -23,7 +23,7 @@ final readonly class IceServer
     }
 
     /** @param string|list<string> $url */
-    public static function turn(string|array $url, string $username, string $credential): self
+    public static function turn(string|array $url, string $username, #[\SensitiveParameter] string $credential): self
     {
         if ($username === '' || $credential === '') {
             throw new InvalidArgumentException('TURN servers require a username and credential.');

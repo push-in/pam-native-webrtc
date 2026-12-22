@@ -99,6 +99,26 @@ $test('ice servers validate schemes and credentials', static function () use ($c
     $throws(InvalidArgumentException::class, static fn () => IceServer::stun('turn:example.com'));
 });
 
+$test('turn credentials stay out of exception traces', static function () use ($check): void {
+    $previous = ini_set('zend.exception_ignore_args', '0');
+    try {
+        IceServer::turn('https://turn.example.com', 'user', 'turn-secret-value');
+    } catch (InvalidArgumentException $error) {
+        $frames = array_values(array_filter(
+            $error->getTrace(),
+            static fn (array $frame): bool => ($frame['class'] ?? '') === IceServer::class && $frame['function'] === 'turn',
+        ));
+        $check(count($frames) === 1 && count($frames[0]['args'] ?? []) === 3, 'turn frame or its arguments missing');
+        $check($frames[0]['args'][2] instanceof SensitiveParameterValue, 'credential is not redacted');
+        $check(!str_contains(print_r($error->getTrace(), true), 'turn-secret-value'), 'credential leaked into the trace');
+
+        return;
+    } finally {
+        ini_set('zend.exception_ignore_args', (string) $previous);
+    }
+    throw new RuntimeException('expected InvalidArgumentException');
+});
+
 $test('peer connections open lazily with the configured native contract', static function () use ($fake, $payload, $check): void {
     $transport = $fake();
     $transport->succeed('webrtc', 'close')->succeed('webrtc', 'create')->succeed('webrtc', 'next', [], DispatchMode::Deferred)->succeed('webrtc', 'startLocal');
