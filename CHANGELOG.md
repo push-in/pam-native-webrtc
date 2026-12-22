@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Security
+
+- `IceServer::turn()` marks `$credential` as `#[\SensitiveParameter]`: an
+  invalid TURN URL no longer puts the credential in the exception trace.
+
+### Docs
+
+- README: new "Privacy" section. Without `relayOnly()`, the ICE candidates
+  give the other peer the device's local and public IP addresses. The section
+  shows how to relay calls from people who are not contacts, check
+  `RtcStats::$relayed`, issue short-lived TURN credentials from the server,
+  and declare the app's own iOS camera and microphone strings.
+
 ## 0.4.2 - 2026-12-17
 
 ### Fixed
