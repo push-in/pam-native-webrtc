@@ -56,7 +56,7 @@ The full walk-through (peer connection, group calls with `LocalMedia`, `RtcVideo
 | --- | --- | --- |
 | Android | API 24+ | WebRTC M155 (`org.jitsi:webrtc` 155.0.1) |
 | iOS | 15.0+ | WebRTC M155 (`stasel/WebRTC` 155.0.0 Swift package); not validated on a device yet |
-| PAM Native | 1.53.1 to < 2.0.0 | From `pam-native.plugin.json`; PHP 8.5+ |
+| PAM Native | 1.57.0 to < 2.0.0 | From `pam-native.plugin.json` (plugin options); PHP 8.5+ |
 
 <a id="requirements"></a>
 ## <picture><img src=".github/assets/icons/shield.svg" width="22" height="22" alt=""></picture> Permissions and requirements
@@ -64,7 +64,21 @@ The full walk-through (peer connection, group calls with `LocalMedia`, `RtcVideo
 | Platform | Declared by the plugin |
 | --- | --- |
 | Android | `INTERNET`, `ACCESS_NETWORK_STATE`, `CAMERA`, `RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS`, `WAKE_LOCK`, `VIBRATE`, and `BLUETOOTH` (`maxSdkVersion="30"`, for SCO routing on Android 11 and older). Camera and microphone are optional features (`android:required="false"`). |
-| iOS | `NSCameraUsageDescription` ("Capture photos and videos."), `NSMicrophoneUsageDescription` ("Record audio with videos."), `UIBackgroundModes`: `audio` (`ios/Info.plist`) so calls keep running in the background. Frameworks `AVFoundation`, `AudioToolbox`. |
+| iOS | `NSCameraUsageDescription` ("Capture photos and videos."), `NSMicrophoneUsageDescription` ("Record audio with videos."), Frameworks `AVFoundation`, `AudioToolbox`. `UIBackgroundModes` `audio` only with the `backgroundAudio` option (see below). |
+
+**Background audio (option).** A call whose audio must continue while the app is in the background needs `UIBackgroundModes` `audio`. App Review rejects apps that declare it without playing audio in the background (guideline 2.5.4), for example an app that only watches a stream or calls in the foreground. So the mode is off unless the app turns it on in `pam-native.json`:
+
+```json
+{
+    "plugins": {
+        "webrtc": {
+            "backgroundAudio": true
+        }
+    }
+}
+```
+
+`pushinbr/pam-native-calls` declares the audio mode itself (together with `voip`), so CallKit apps need no option. On Android, `BLUETOOTH` stays: it is a normal permission without a prompt, and SCO routing to a headset needs it on Android 11 and older, also in the foreground.
 
 Request `PermissionKind::Microphone` (and `PermissionKind::Camera` for video) with the core `Permissions` API **before** `startLocal()`.
 
@@ -134,6 +148,7 @@ $pc->stats(function (?RtcStats $stats) use ($log): void {
 
 | `pushinbr/pam-native-webrtc` | `pushinbr/pam-native` | Android | iOS |
 | --- | --- | --- | --- |
+| 0.5.0 | `>=1.57.0 <2.0.0` (tested with 1.57.0) | API 24+, WebRTC M155 | 15+, WebRTC M155 |
 | 0.4.0 | `>=1.53.1 <2.0.0` (tested with 1.55.0) | API 24+, WebRTC M155 | 15+, WebRTC M155 |
 | 0.3.0 | `>=1.0.35 <2.0.0` (tested with 1.14.x) | API 26+, WebRTC M124 | 15+, GoogleWebRTC M124 |
 | 0.2.1 | `>=1.0.35 <2.0.0` (tested with 1.14.x) | API 26+, WebRTC M124 | 15+, GoogleWebRTC M124 |

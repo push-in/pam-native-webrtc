@@ -144,26 +144,36 @@ jobs:
     name: iOS compile (Simulator)
     runs-on: macos-26
     timeout-minutes: 40
-    env:
-      # `pam-native plugin:harness` ships with pushinbr/pam-native 1.55.1. Until
-      # that release, the CLI of this push-in/pam-native commit (pam-native#320,
-      # merged with a merge commit) generates the harness. Move to the release tag
-      # once it is out.
-      PAM_NATIVE_REF: 9f855613bf6633e001694ecf0fe9faf1574b5cc4
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        with:
-          repository: push-in/pam-native
-          ref: ${{ env.PAM_NATIVE_REF }}
-          path: .pam-native-core
-          persist-credentials: false
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.5'
+          tools: composer:v2
           coverage: none
+      # The harness CLI must understand this manifest (`options` needs 1.57),
+      # so it comes from the same pushinbr/pam-native release as Android.
+      - name: Resolve the PAM Native core
+        id: core
+        run: |
+          set -euo pipefail
+          composer update --no-install --no-plugins --no-scripts --no-interaction --no-progress
+          version=$(jq -r '.packages[] | select(.name == "pushinbr/pam-native") | .version' composer.lock)
+          ref=$(jq -r '.packages[] | select(.name == "pushinbr/pam-native") | .source.reference' composer.lock)
+          if [ -z "$ref" ] || [ "$ref" = null ]; then
+            echo "::error::pushinbr/pam-native is missing from the resolved lock"
+            exit 1
+          fi
+          echo "Generating the harness with pushinbr/pam-native ${version} (${ref})" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "ref=${ref}" >>"$GITHUB_OUTPUT"
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          repository: push-in/pam-native
+          ref: ${{ steps.core.outputs.ref }}
+          path: .pam-native-core
+          persist-credentials: false
       # The PamNativePlugins package that ios:prepare generates for an app with
       # this plugin, on the core's PamNative package.
       - name: Generate the plugin harness

@@ -24,6 +24,7 @@ spl_autoload_register(static function (string $class) use ($roots): void {
     }
 });
 
+use Pam\Native\Cli\Project\Project;
 use Pam\Native\Element;
 use Pam\Native\Internal\Wire;
 use Pam\Native\Testing\DispatchMode;
@@ -420,6 +421,85 @@ $test('plugin manifest targets the PAM Native release composer requires and decl
     }
     $kotlin = (string) file_get_contents(dirname(__DIR__).'/android/src/main/kotlin/dev/pam/webrtc/RtcSession.kt');
     $check(str_contains($kotlin, 'EVENT_RENEGOTIATION_NEEDED = 4') && str_contains($kotlin, 'EVENT_ICE_CANDIDATE = 1'), 'native event codes drifted');
+});
+
+/** @return array<string, string> top-level keys of a property list and their value, as text */
+$plist = static function (string $path) use ($check): array {
+    $document = new DOMDocument();
+    $check($document->load($path, LIBXML_NONET) === true, basename($path).' is a property list');
+    $values = [];
+    $key = null;
+    foreach ($document->getElementsByTagName('dict')->item(0)?->childNodes ?? [] as $node) {
+        if ($node instanceof DOMElement) {
+            $node->tagName === 'key' ? $key = $node->textContent : $values[(string) $key] = trim(preg_replace('/\s+/', ' ', $node->textContent) ?? '');
+        }
+    }
+
+    return $values;
+};
+
+// push-in/pam-team#741 (A6 of #735): every app with the plugin declared
+// UIBackgroundModes audio, a common App Review rejection (guideline 2.5.4) for
+// apps that only watch a stream or call in the foreground. It is now an option.
+$test('background audio is an option, off by default', static function () use ($check, $plist): void {
+    $root = dirname(__DIR__);
+    $descriptor = json_decode((string) file_get_contents($root.'/pam-native.plugin.json'), true, flags: JSON_THROW_ON_ERROR);
+    $check(version_compare($descriptor['pamNative']['minimum'], '1.57.0', '>='), 'plugin options need PAM Native 1.57.0');
+    $check(!isset($descriptor['ios']['infoPlist']), 'every app gets no Info.plist entry from the plugin');
+    $option = $descriptor['options']['flags']['backgroundAudio'] ?? null;
+    $check(($descriptor['options']['configKey'] ?? null) === 'webrtc' && is_array($option), 'the plugin declares plugins.webrtc.backgroundAudio');
+    $check($plist($root.'/'.$option['ios']['infoPlist']) === ['UIBackgroundModes' => 'audio'], 'the option adds only the audio background mode');
+    $check(!isset($option['android']), 'Android has nothing to opt into');
+});
+
+$core = dirname(__DIR__).'/vendor/pushinbr/pam-native';
+$test('PAM Native accepts the option and turns it on only when the app asks', static function () use ($check, $core): void {
+    $check(is_file($core.'/packages/native/cli/bootstrap.php'), 'run composer update: this test loads the PAM Native CLI from vendor/');
+    require_once $core.'/packages/native/cli/bootstrap.php';
+    $root = dirname(__DIR__);
+    $app = sys_get_temp_dir().'/pam-webrtc-'.getmypid().'-'.hrtime(true);
+    mkdir($app.'/vendor/composer', 0700, true);
+    mkdir($app.'/vendor/plugin', 0700);
+    try {
+        $files = new RecursiveIteratorIterator(new RecursiveCallbackFilterIterator(
+            new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS),
+            static fn (SplFileInfo $file): bool => !in_array($file->getFilename(), ['.git', 'vendor', 'build', '.gradle', '.pam-native', '.pam-native-core'], true),
+        ), RecursiveIteratorIterator::SELF_FIRST);
+        foreach ($files as $file) {
+            $target = $app.'/vendor/plugin/'.substr($file->getPathname(), strlen($root) + 1);
+            $file->isDir() ? mkdir($target, 0700, true) : copy($file->getPathname(), $target);
+        }
+        $installed = json_decode((string) file_get_contents($root.'/vendor/composer/installed.json'), true, flags: JSON_THROW_ON_ERROR);
+        $coreVersion = array_values(array_filter($installed['packages'], static fn (array $package): bool => $package['name'] === 'pushinbr/pam-native'))[0]['version'];
+        file_put_contents($app.'/index.php', "<?php\n");
+        file_put_contents($app.'/vendor/autoload.php', "<?php\n");
+        file_put_contents($app.'/vendor/composer/installed.json', json_encode(['packages' => [
+            ['name' => 'pushinbr/pam-native', 'version' => $coreVersion],
+            ['name' => 'pushinbr/pam-native-webrtc', 'version' => '0.5.0', 'install-path' => '../plugin', 'extra' => ['pam-native' => ['plugin' => 'pam-native.plugin.json']]],
+        ]], JSON_UNESCAPED_SLASHES));
+        $enabled = static function (string $plugins) use ($app): array {
+            file_put_contents($app.'/pam-native.json', '{"version":1,"applicationId":"app.pam.rtc","name":"Rtc","entry":"index.php","plugins":'.$plugins.'}');
+            $project = Project::load($app);
+            $plugin = array_values(array_filter($project->plugins, static fn ($plugin): bool => $plugin->package === 'pushinbr/pam-native-webrtc'))[0];
+
+            return array_map(static fn (string $flag): string => $flag.'='.$plugin->option($flag)['info_plist'], $plugin->enabledOptions($project->manifest));
+        };
+        $check($enabled('{}') === [] && $enabled('{"webrtc":{"backgroundAudio":false}}') === [], 'an app that sets nothing, or false, gets no background audio');
+        $check($enabled('{"webrtc":{"backgroundAudio":true}}') === ['backgroundAudio=ios/backgroundAudio/Info.plist'], 'backgroundAudio: true merges the option Info.plist');
+        $rejected = null;
+        try {
+            $enabled('{"webrtc":{"background":true}}');
+        } catch (Throwable $error) {
+            $rejected = $error->getMessage();
+        }
+        $check($rejected !== null && str_contains($rejected, 'background'), 'a misspelt flag is an error, not a silent off');
+    } finally {
+        $entries = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($app, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
+        foreach ($entries as $entry) {
+            $entry->isDir() && !$entry->isLink() ? rmdir($entry->getPathname()) : unlink($entry->getPathname());
+        }
+        rmdir($app);
+    }
 });
 
 $failed = 0;
