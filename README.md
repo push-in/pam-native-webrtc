@@ -12,7 +12,7 @@ Native WebRTC peer connections, GPU video rendering and call audio routing for P
 ![PHP 8.5](https://img.shields.io/badge/php-8.5-777bb4)
 [![License](https://img.shields.io/github/license/push-in/pam-native-webrtc?color=1f6feb)](LICENSE)
 
-[Install](#install) · [Quick example](#quick-example) · [Platforms](#platform-support) · [Permissions](#requirements) · [Guide](docs/guide.md) · [Issues](https://github.com/push-in/pam-native-webrtc/issues)
+[Install](#install) · [Quick example](#quick-example) · [Platforms](#platform-support) · [Permissions](#requirements) · [Privacy](#privacy) · [Guide](docs/guide.md) · [Issues](https://github.com/push-in/pam-native-webrtc/issues)
 
 </div>
 
@@ -86,6 +86,37 @@ Request `PermissionKind::Microphone` (and `PermissionKind::Camera` for video) wi
 - The iOS camera and microphone strings are identical to `pam-native-media`/`pam-native-camera` on purpose: the CLI fails the Info.plist merge when two plugins declare different values for the same key.
 - For incoming calls on iOS use `pushinbr/pam-native-calls` (CallKit). Apps cannot play the user's system ringtone; `CallAudio::ringtone()` plays an alert sound with vibration instead. With CallKit, start `CallAudio` after CallKit activates the audio session (`Notification.Name.pamCallAudioActivated`).
 
+<a id="privacy"></a>
+## <picture><img src=".github/assets/icons/shield.svg" width="22" height="22" alt=""></picture> Privacy: what the other peer learns
+
+By default the session gathers `host` and server-reflexive (`srflx`) ICE candidates on both platforms (`android/src/main/kotlin/dev/pam/webrtc/RtcSession.kt`, `ios/Sources/RtcSession.swift`). Unlike a browser, the native WebRTC stack does not hide local addresses behind mDNS names, so the candidates your `onIceCandidate` handler sends through signalling give the other peer **the device's local network address and its public IP address** (approximate location, carrier). This already happens when the app only receives an offer and answers it.
+
+When people who do not know each other can call (marketplace, support, social apps), keep these addresses away from the other peer:
+
+- **Relay calls from people who are not contacts.** `relayOnly()` makes the session gather TURN relay candidates only, so the peer sees the TURN server's address instead of the device's. Each side hides only its own addresses: the callee configures its own session. `relayOnly()` is a configuration method, so decide before the first `startLocal()`, `offer()` or `answer()`.
+- **Do not answer before the user accepts.** Candidates are gathered once the session has a local description (`offer()` or `answer()`); ring first, and call `answer()` only after the user picks up.
+- **Check it in the field:** `RtcStats::$relayed` is `true` when the selected candidate pair goes through a TURN relay.
+
+```php
+use Pam\Native\WebRtc\{IceCandidate, IceServer, PeerConnection, RtcStats};
+
+// $turn: short-lived credentials your backend issued for this user (see below).
+$pc = PeerConnection::create([IceServer::turn($turn['urls'], $turn['username'], $turn['credential'])])
+    ->relayOnly(!$callerIsContact)
+    ->onIceCandidate(fn (IceCandidate $c) => $signaling->send('ice', $c->toArray()));
+
+// Once connected:
+$pc->stats(function (?RtcStats $stats) use ($log): void {
+    if ($stats !== null && !$stats->relayed) {
+        $log->warning('Call is not relayed.');
+    }
+});
+```
+
+**TURN credentials:** issue them on your server, per user and with a short lifetime (the TURN REST API scheme: an HMAC of an expiry timestamp and the user id, which coturn checks with `use-auth-secret`), and fetch them before each call. Never ship a fixed TURN username and password in the app: they reach the app process, and anyone with the app can read them and use your relay. `IceServer::turn()` marks the credential as `#[\SensitiveParameter]`, so it does not appear in exception traces.
+
+**iOS permission prompts:** the camera and microphone strings declared by this plugin are generic on purpose (shared with `pam-native-media` and `pam-native-camera`). A calling app should declare its own `NSCameraUsageDescription` and `NSMicrophoneUsageDescription` in `ios.usageDescriptions` of `pam-native.json`, saying what the call uses them for (App Store Review Guideline 5.1.1). The app's values take precedence over the plugin's.
+
 <a id="what-you-can-build"></a>
 ## <picture><img src=".github/assets/icons/sparkle.svg" width="22" height="22" alt=""></picture> What you can build
 
@@ -106,7 +137,7 @@ Request `PermissionKind::Microphone` (and `PermissionKind::Camera` for video) wi
 - **`startLocal()` fails with a camera error:** the camera permission was not granted, or another app holds the camera.
 - **Local video froze while another app used the camera (Android):** since 0.4.1 the capture starts again by itself once the camera is free or the app is the top-focused one again in split screen; 0.4.0 and older need `enableCamera(false)` then `enableCamera(true)`.
 - **No audio on Bluetooth (Android 12+):** routing uses `setCommunicationDevice`; the headset must be connected and support calls (SCO/LE). Call `bluetooth(false)` to force built-in outputs.
-- **Connection stays `Connecting` on mobile networks:** add a TURN server; test with `relayOnly()` and check `RtcStats::$relayed`.
+- **Connection stays `Connecting` on mobile networks:** add a TURN server; test with `relayOnly()` and check `RtcStats::$relayed`. `relayOnly()` also keeps the device's IP addresses away from the peer ([Privacy](#privacy)).
 - **Video view is black:** render `RtcVideoView` with an explicit size (or absolute fill); the session id must match the `PeerConnection` id.
 - **Two plugins conflict on iOS camera strings:** keep this package's strings or align the other plugin; the generated Info.plist rejects conflicting values.
 - **Second peer of a group call fails with a camera error:** each peer opened its own capture; configure them with `localMedia($media)`.
