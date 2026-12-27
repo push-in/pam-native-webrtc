@@ -502,6 +502,14 @@ $test('PAM Native accepts the option and turns it on only when the app asks', st
     }
 });
 
+$test('consumer rules keep the classes libwebrtc loads by name', static function () use ($check): void {
+    $rules = explode("\n", (string) file_get_contents(dirname(__DIR__).'/android/consumer-rules.pro'));
+    $check(in_array('-keep class org.webrtc.** { *; }', $rules, true), 'R8 must keep org.webrtc');
+    $check(in_array('-keep class org.jni_zero.JniZero { java.lang.Object[] init(boolean); }', $rules, true), 'R8 must keep JniZero.init()');
+    // Other members refer to JniZeroJni and CommonApisJni, which the library does not ship: keeping them stops R8.
+    $check(preg_grep('/^-keep class org\.jni_zero\.\S+ \{ \*; \}$/', $rules) === [], 'a wider org.jni_zero rule does not compile with R8');
+});
+
 $failed = 0;
 foreach ($tests as $name => $body) {
     try {
