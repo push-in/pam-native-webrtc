@@ -402,6 +402,13 @@ $test('plugin manifest targets the PAM Native release composer requires and decl
     $check(str_contains($kotlin, 'EVENT_RENEGOTIATION_NEEDED = 4') && str_contains($kotlin, 'EVENT_ICE_CANDIDATE = 1'), 'native event codes drifted');
 });
 
+$test('consumer rules keep the classes libwebrtc loads by name', static function () use ($check): void {
+    $rules = (string) file_get_contents(dirname(__DIR__).'/android/consumer-rules.pro');
+    foreach (['org.webrtc', 'org.jni_zero'] as $package) {
+        $check(preg_match('/^-keep class '.preg_quote($package, '/').'\.\*\* \{ \*; \}$/m', $rules) === 1, "R8 must keep {$package}");
+    }
+});
+
 $failed = 0;
 foreach ($tests as $name => $body) {
     try {
