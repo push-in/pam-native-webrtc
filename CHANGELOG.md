@@ -38,6 +38,16 @@ its `pam-native.json`:
 }
 ```
 
+## 0.4.3 - 2026-12-27
+
+### Fixed
+
+- Android: release builds with R8 no longer crash when a call or a live stream
+  starts. libwebrtc 155 loads `org.jni_zero.JniZero` by name in `JNI_OnLoad`;
+  R8 removed or renamed it and the process aborted with `JNI DETECTED ERROR IN
+  APPLICATION: java_class == null`. The plugin's consumer rules now keep
+  that class. Debug builds never showed it. Affects 0.4.0 to 0.4.2.
+
 ## 0.4.2 - 2026-12-17
 
 ### Fixed
