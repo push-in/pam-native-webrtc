@@ -500,6 +500,7 @@ $test('PAM Native accepts the option and turns it on only when the app asks', st
         }
         rmdir($app);
     }
+});
 
 $test('consumer rules keep the classes libwebrtc loads by name', static function () use ($check): void {
     $rules = explode("\n", (string) file_get_contents(dirname(__DIR__).'/android/consumer-rules.pro'));
