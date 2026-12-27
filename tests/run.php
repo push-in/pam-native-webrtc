@@ -403,10 +403,11 @@ $test('plugin manifest targets the PAM Native release composer requires and decl
 });
 
 $test('consumer rules keep the classes libwebrtc loads by name', static function () use ($check): void {
-    $rules = (string) file_get_contents(dirname(__DIR__).'/android/consumer-rules.pro');
-    foreach (['org.webrtc', 'org.jni_zero'] as $package) {
-        $check(preg_match('/^-keep class '.preg_quote($package, '/').'\.\*\* \{ \*; \}$/m', $rules) === 1, "R8 must keep {$package}");
-    }
+    $rules = explode("\n", (string) file_get_contents(dirname(__DIR__).'/android/consumer-rules.pro'));
+    $check(in_array('-keep class org.webrtc.** { *; }', $rules, true), 'R8 must keep org.webrtc');
+    $check(in_array('-keep class org.jni_zero.JniZero { java.lang.Object[] init(boolean); }', $rules, true), 'R8 must keep JniZero.init()');
+    // Other members refer to JniZeroJni and CommonApisJni, which the library does not ship: keeping them stops R8.
+    $check(preg_grep('/^-keep class org\.jni_zero\.\S+ \{ \*; \}$/', $rules) === [], 'a wider org.jni_zero rule does not compile with R8');
 });
 
 $failed = 0;
