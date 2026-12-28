@@ -77,7 +77,11 @@ enum SystemCallAudio {
             defer { awaited = true; systemMuted = false; ending = false }
             return held || awaited || ending
         }
-        if !busy { silence() }
+        guard !busy else { return }
+        // CallKit activates the session with the category it finds when the answer is confirmed. In the
+        // background iOS refuses any other one, and `didActivate` never comes.
+        CallAudioSession.shared.prepareForAnswer()
+        silence()
     }
 
     private static func giveUp() {
@@ -88,6 +92,7 @@ enum SystemCallAudio {
             return (true, interrupted)
         }
         guard idle else { return }
+        CallAudioSession.shared.discardAnswer()
         let session = RTCAudioSession.sharedInstance()
         // Leaving manual mode starts the audio of what is open. With nothing playing before the answer,
         // that is the call that ended: its microphones close now, and manual mode stays until it is gone.

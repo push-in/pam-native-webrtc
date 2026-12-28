@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.5 - 2026-12-28
+
+### Fixed
+
+- iOS: a call answered on the system call screen with the app in the background
+  had no sound. CallKit activates the session with the category it finds when
+  the answer is confirmed, and in the background iOS refused the one the app
+  had, so `didActivate` never came. The plugin now sets the call category as
+  soon as the person answers (`dev.pam.calls.answering`), and gives the previous
+  one back when that call ends before it has audio.
+
 ## 0.4.4 - 2026-12-28
 
 ### Fixed

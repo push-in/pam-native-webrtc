@@ -60,6 +60,7 @@ final class CallAudioSession: @unchecked Sendable {
     private var lastRoute: Int64 = 0
     private var routeObserver: NSObjectProtocol?
     private var ringback: RingbackTone?
+    private var beforeAnswer: (AVAudioSession.Category, AVAudioSession.Mode, AVAudioSession.CategoryOptions)?
     private var ringtoneTimer: Timer?
     /// The in-app ringtone owns the output: loudspeaker, no proximity, until it stops (mirrors Android).
     private(set) var ringing = false
@@ -81,6 +82,26 @@ final class CallAudioSession: @unchecked Sendable {
         // iOS refuses an activation asked while CallKit owns the session, and it is active already.
         if !SystemCallAudio.ownsSession { try AVAudioSession.sharedInstance().setActive(true) }
         report(currentRoute())
+    }
+
+    /// The person answered on the system call screen and the app has not started the call yet.
+    func prepareForAnswer() {
+        lock.lock()
+        defer { lock.unlock() }
+        beforeAnswer = nil
+        guard !active else { return }
+        let session = AVAudioSession.sharedInstance()
+        beforeAnswer = (session.category, session.mode, session.categoryOptions)
+        try? session.setCategory(.playAndRecord, mode: .voiceChat, options: Self.categoryOptions(speaker: false, bluetooth: preferBluetooth))
+    }
+
+    /// That call ended before it had audio: what the app was playing keeps its own route.
+    func discardAnswer() {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !active, let (category, mode, options) = beforeAnswer else { return }
+        beforeAnswer = nil
+        try? AVAudioSession.sharedInstance().setCategory(category, mode: mode, options: options)
     }
 
     /// CallKit just activated the session: the route asked before that applies now.
