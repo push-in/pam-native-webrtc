@@ -71,17 +71,16 @@ enum SystemCallAudio {
     /// brings it back. In manual mode it only prepares the unit, and starts it in `didActivate`.
     private static func expectActivation() {
         let playing = WebRtcRuntime.hasMicrophones
-        let busy = lock.withLock { () -> Bool in
+        let (busy, waiting) = lock.withLock { () -> (Bool, Bool) in
             // With a system call active, the open microphone is its own, not a live stream's.
             if !awaited { interrupted = playing && !held && !ending }
             defer { awaited = true; systemMuted = false; ending = false }
-            return held || awaited || ending
+            return (held || awaited || ending, held || awaited)
         }
-        guard !busy else { return }
         // CallKit activates the session with the category it finds when the answer is confirmed. In the
         // background iOS refuses any other one, and `didActivate` never comes.
-        CallAudioSession.shared.prepareForAnswer()
-        silence()
+        if !waiting { CallAudioSession.shared.prepareForAnswer() }
+        if !busy { silence() }
     }
 
     private static func giveUp() {
@@ -147,6 +146,7 @@ enum SystemCallAudio {
             return
         }
         // Back to automatic: a live stream or a call without CallKit starts its own audio.
+        CallAudioSession.shared.discardAnswer()
         session.useManualAudio = false
         session.isAudioEnabled = false
     }

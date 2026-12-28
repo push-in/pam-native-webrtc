@@ -435,6 +435,30 @@ final class WebRtcTests: XCTestCase {
     }
 
     /// WebRTC configures the session again when its unit starts: it must use the values of the call.
+    func testAnsweringSetsTheCallCategoryAndGivesTheOldOneBack() throws {
+        func post(_ name: Notification.Name, _ object: Any) { NotificationCenter.default.post(name: name, object: object) }
+        let system = AVAudioSession.sharedInstance()
+        SystemCallAudio.observe()
+        CallAudioSession.shared.stop()
+        try system.setCategory(.ambient, mode: .default)
+        defer { try? system.setCategory(.soloAmbient, mode: .default) }
+
+        // Given up before the activation.
+        post(SystemCallAudio.answering, NSNumber(value: true))
+        XCTAssertEqual(system.category, .playAndRecord)
+        XCTAssertEqual(system.mode, .voiceChat)
+        post(SystemCallAudio.answering, NSNumber(value: false))
+        XCTAssertEqual(system.category, .ambient)
+        SystemCallAudio.settle()
+
+        // Activated, and over before the app opened its audio.
+        post(SystemCallAudio.answering, NSNumber(value: true))
+        post(SystemCallAudio.activated, system)
+        XCTAssertEqual(system.category, .playAndRecord)
+        post(SystemCallAudio.deactivated, system)
+        XCTAssertEqual(system.category, .ambient)
+    }
+
     func testTheCallConfigurationIsTheOneWebRtcUses() throws {
         try? CallAudioSession.shared.start(mode: CallAudioSession.modeVideo)
         XCTAssertEqual(RTCAudioSessionConfiguration.webRTC().mode, AVAudioSession.Mode.videoChat.rawValue)

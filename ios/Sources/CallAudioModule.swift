@@ -78,6 +78,7 @@ final class CallAudioSession: @unchecked Sendable {
             ) { [weak self] _ in self?.report(self?.currentRoute() ?? 0) }
         }
         active = true
+        beforeAnswer = nil
         try applyRoute()
         // iOS refuses an activation asked while CallKit owns the session, and it is active already.
         if !SystemCallAudio.ownsSession { try AVAudioSession.sharedInstance().setActive(true) }
