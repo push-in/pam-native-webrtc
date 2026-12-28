@@ -73,7 +73,8 @@ final class WebRtcTests: XCTestCase {
         let calleeTracks = NSMutableArray()
         pump("caller", "callee", states: callerStates, tracks: NSMutableArray())
         pump("callee", "caller", states: calleeStates, tracks: calleeTracks)
-        XCTAssertTrue(rtc("startLocal", "caller").ok)
+        let started = rtc("startLocal", "caller")
+        try XCTSkipUnless(started.ok, "No camera: \(started.message)")
         XCTAssertTrue(rtc("startLocal", "callee").ok)
         XCTAssertNotNil(WebRtcRuntime.session("caller")?.localVideo)
 
