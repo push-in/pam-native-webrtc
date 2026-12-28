@@ -70,7 +70,9 @@ enum SystemCallAudio {
     private static func expectActivation() {
         let playing = WebRtcRuntime.hasMicrophones
         let busy = lock.withLock { () -> Bool in
-            defer { awaited = true; systemMuted = false; interrupted = playing }
+            // With a system call active, the open microphone is its own, not a live stream's.
+            if !awaited { interrupted = playing && !held }
+            defer { awaited = true; systemMuted = false }
             return held || awaited
         }
         if !busy { silence() }
@@ -85,8 +87,10 @@ enum SystemCallAudio {
         }
         guard idle else { return }
         let session = RTCAudioSession.sharedInstance()
+        // Leaving manual mode starts the audio by itself. With nothing playing before the answer, every
+        // open microphone belongs to the call that ended: closed first, it never captures after the end.
+        if !resume { WebRtcRuntime.setAllMicrophones(enabled: false) }
         session.useManualAudio = false
-        // Only what the call interrupted starts again: the call that ended never opens its microphone.
         guard resume else { return }
         session.isAudioEnabled = true
         session.isAudioEnabled = false

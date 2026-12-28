@@ -382,6 +382,44 @@ final class WebRtcTests: XCTestCase {
         XCTAssertFalse(session.useManualAudio)
     }
 
+    /// The call ends before CallKit activates its audio: its microphone does not open afterwards.
+    func testACallThatEndsBeforeTheActivationNeverOpensItsMicrophone() throws {
+        SystemCallAudio.observe()
+        func post(_ name: Notification.Name, _ object: Any) { NotificationCenter.default.post(name: name, object: object) }
+        func open(_ id: String) throws -> RtcLocalMedia {
+            let media = try WebRtcRuntime.createMedia(RtcMediaConfig(id: id, video: false, facing: 1, width: 640, height: 480, fps: 15))
+            let started = expectation(description: id)
+            media.ensureStarted { _ in started.fulfill() }
+            wait(for: [started], timeout: 5)
+            return media
+        }
+        post(SystemCallAudio.answering, NSNumber(value: true))
+        let only = try open("ended-1")
+        XCTAssertEqual(only.audioTrack?.isEnabled, true)
+        post(SystemCallAudio.answering, NSNumber(value: false))
+        XCTAssertEqual(only.audioTrack?.isEnabled, false)
+        WebRtcRuntime.closeMedia("ended-1")
+
+        // The same with another call active when the person answers: its microphone is not a live stream.
+        post(SystemCallAudio.answering, NSNumber(value: true))
+        post(SystemCallAudio.activated, AVAudioSession.sharedInstance())
+        _ = try open("first")
+        post(SystemCallAudio.answering, NSNumber(value: true))
+        let second = try open("ended-2")
+        post(SystemCallAudio.deactivated, AVAudioSession.sharedInstance())
+        post(SystemCallAudio.answering, NSNumber(value: false))
+        XCTAssertEqual(second.audioTrack?.isEnabled, false)
+        WebRtcRuntime.closeMedia("first")
+        WebRtcRuntime.closeMedia("ended-2")
+
+        // A live stream that had its microphone open when the person answered gets it back.
+        let live = try open("live")
+        post(SystemCallAudio.answering, NSNumber(value: true))
+        post(SystemCallAudio.answering, NSNumber(value: false))
+        XCTAssertEqual(live.audioTrack?.isEnabled, true)
+        WebRtcRuntime.closeMedia("live")
+    }
+
     /// WebRTC configures the session again when its unit starts: it must use the values of the call.
     func testTheCallConfigurationIsTheOneWebRtcUses() throws {
         try? CallAudioSession.shared.start(mode: CallAudioSession.modeVideo)
