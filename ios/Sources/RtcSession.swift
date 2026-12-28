@@ -211,6 +211,7 @@ public final class RtcSession: NSObject, RTCPeerConnectionDelegate, @unchecked S
     private var capturer: RTCCameraVideoCapturer?
     private var videoSource: RTCVideoSource?
     private var localAudio: RTCAudioTrack?
+    private let microphoneLock = NSLock()
     private var microphoneEnabled = true
     private var capturing = false
     private var front: Bool
@@ -268,7 +269,7 @@ public final class RtcSession: NSObject, RTCPeerConnectionDelegate, @unchecked S
                 let track = self.factory.audioTrack(with: source, trackId: "audio-\(self.id)")
                 self.peer.add(track, streamIds: ["stream-\(self.id)"])
                 track.isEnabled = false
-                self.localAudio = track
+                self.microphoneLock.withLock { self.localAudio = track }
                 // After the track is stored: a mute that arrives meanwhile is not lost.
                 self.refreshMicrophone()
             }
@@ -404,13 +405,15 @@ public final class RtcSession: NSObject, RTCPeerConnectionDelegate, @unchecked S
 
     func setMicrophone(_ enabled: Bool) {
         localMedia?.setMicrophone(enabled)
-        microphoneEnabled = enabled
+        microphoneLock.withLock { microphoneEnabled = enabled }
         refreshMicrophone()
     }
 
     var microphoneOpen: Bool { localAudio != nil || localMedia?.audioTrack != nil }
 
-    func refreshMicrophone() { localAudio?.isEnabled = microphoneEnabled && !SystemCallAudio.mutedBySystem }
+    func refreshMicrophone() {
+        microphoneLock.withLock { localAudio?.isEnabled = microphoneEnabled && !SystemCallAudio.mutedBySystem }
+    }
 
     func setCamera(_ enabled: Bool, _ completion: @escaping ModuleCompletion) {
         if let localMedia {

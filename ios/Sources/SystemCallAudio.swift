@@ -37,11 +37,9 @@ enum SystemCallAudio {
     /// lifts the system mute too, and the system screen follows. Before that it is only setup.
     static func appSetMicrophone(_ enabled: Bool, trackOpen: Bool) {
         guard trackOpen else { return }
-        let follows = lock.withLock { () -> Bool in
-            if enabled { systemMuted = false }
-            return held
-        }
-        if follows { NotificationCenter.default.post(name: setMuted, object: NSNumber(value: !enabled)) }
+        if enabled { lock.withLock { systemMuted = false } }
+        // The provider ignores it when no system call is connected.
+        NotificationCenter.default.post(name: setMuted, object: NSNumber(value: !enabled))
     }
 
     /// Registers the observers once per process, when the modules load: an
