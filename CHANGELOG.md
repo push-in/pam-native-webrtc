@@ -16,9 +16,10 @@
   dependency; an app with its own `CXProviderDelegate` can post the same
   notifications, with the `AVAudioSession` as the object.
 - iOS: the mute button of the system call screen mutes the call. With
-  `pam-native-calls` 0.2.6 it and the app's own button (`enableMicrophone()`)
-  are one state: the last one used decides, and the system screen shows it.
-  With an older version the system button still does nothing.
+  `pam-native-calls` 0.2.6 the microphone is open only when that button and the
+  app's own (`enableMicrophone()`) both allow it. Turning the app's on during a
+  call lifts the system mute too, and the system screen follows the app's
+  button. With an older version the system button still does nothing.
 
 ## 0.4.3 - 2026-12-27
 

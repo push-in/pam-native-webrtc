@@ -417,9 +417,9 @@ $test('iOS hands the CallKit audio session to WebRTC', static function () use ($
     $check(str_contains($bridge, '"dev.pam.calls.audioDeactivated"') && str_contains($bridge, 'audioSessionDidDeactivate('), 'deactivation reaches RTCAudioSession');
     $check(str_contains($bridge, 'useManualAudio = true') && str_contains($bridge, 'useManualAudio = false'), 'the audio restarts and goes back to automatic');
     $check(str_contains((string) file_get_contents($root.'/WebRtcModule.swift'), 'public init() { SystemCallAudio.observe() }'), 'the observers start with the module, before a call is answered');
-    $check(str_contains($bridge, '"dev.pam.calls.muted"') && str_contains($bridge, 'setAllMicrophones(enabled: !value)'), 'the system mute button mutes the tracks');
+    $check(str_contains($bridge, '"dev.pam.calls.muted"') && str_contains($bridge, 'WebRtcRuntime.refreshMicrophones()'), 'the system mute button mutes the tracks');
     foreach (['RtcSession', 'RtcLocalMedia'] as $file) {
-        $check(str_contains((string) file_get_contents("$root/$file.swift"), 'microphoneEnabled && !SystemCallAudio.mutedBySystem'), "$file opens its track muted under a system mute");
+        $check(str_contains((string) file_get_contents("$root/$file.swift"), 'microphoneEnabled && !SystemCallAudio.mutedBySystem'), "$file opens the microphone only when the app and the system screen allow it");
     }
     $check(str_contains((string) file_get_contents($root.'/CallAudioModule.swift'), 'if !SystemCallAudio.ownsSession { try AVAudioSession.sharedInstance().setActive(true) }'), 'CallAudio leaves the activation to CallKit');
 });

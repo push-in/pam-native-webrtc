@@ -350,30 +350,45 @@ final class WebRtcTests: XCTestCase {
         }
     }
 
-    func testTheMuteButtonOfTheSystemScreenAndOfTheAppAreOneState() throws {
+    /// The person never sees "muted" while being heard: a track is open only when both buttons allow it.
+    func testTheTrackIsOpenOnlyWhenTheAppAndTheSystemScreenAllowIt() throws {
         _ = module
         SystemCallAudio.observe()
         let media = try WebRtcRuntime.createMedia(RtcMediaConfig(id: "mute-test", video: false, facing: 1, width: 640, height: 480, fps: 15))
         defer { WebRtcRuntime.closeMedia("mute-test") }
         func system(_ muted: Bool) { NotificationCenter.default.post(name: SystemCallAudio.muted, object: NSNumber(value: muted)) }
+        func app(_ enabled: Bool) {
+            SystemCallAudio.appSetMicrophone(enabled, trackOpen: media.audioTrack != nil)
+            media.setMicrophone(enabled)
+        }
         var asked: [Bool] = []
         let observer = NotificationCenter.default.addObserver(forName: SystemCallAudio.setMuted, object: nil, queue: nil) {
             asked.append(($0.object as? NSNumber)?.boolValue ?? false)
         }
         defer { NotificationCenter.default.removeObserver(observer) }
         NotificationCenter.default.post(name: SystemCallAudio.activated, object: AVAudioSession.sharedInstance())
+
+        // Muted on the system screen before the media opens: the setup of the app does not undo it.
         system(true)
-        XCTAssertFalse(media.microphoneEnabled)
-        XCTAssertTrue(SystemCallAudio.mutedBySystem)
+        app(true)
+        let started = expectation(description: "started")
+        media.ensureStarted { _ in started.fulfill() }
+        wait(for: [started], timeout: 5)
+        XCTAssertEqual(media.audioTrack?.isEnabled, false)
+        XCTAssertEqual(asked, [])
+
+        // The person turns it on in the app: it opens and the system screen follows.
+        app(true)
+        XCTAssertEqual(media.audioTrack?.isEnabled, true)
+        XCTAssertEqual(asked, [false])
+
+        // Muted in the app: unmuting on the system screen does not open it.
+        app(false)
+        system(true)
         system(false)
-        XCTAssertTrue(media.microphoneEnabled)
-        system(true)
-        SystemCallAudio.appSetMicrophone(true)
-        XCTAssertFalse(SystemCallAudio.mutedBySystem)
-        XCTAssertEqual(asked, [false], "the system screen follows the app's button")
+        XCTAssertEqual(media.audioTrack?.isEnabled, false)
+
         NotificationCenter.default.post(name: SystemCallAudio.deactivated, object: AVAudioSession.sharedInstance())
-        SystemCallAudio.appSetMicrophone(false)
-        XCTAssertEqual(asked, [false], "nothing to follow without a system call")
     }
 
     func testRouteMappingPrefersBluetoothThenWired() {

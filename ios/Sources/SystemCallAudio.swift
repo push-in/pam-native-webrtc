@@ -29,11 +29,14 @@ enum SystemCallAudio {
     /// CallKit activated the session and still owns it: nobody else activates it.
     static var ownsSession: Bool { lock.withLock { held } }
 
-    /// Muted on the system call screen: a track that opens now starts without sound.
+    /// Muted on the system call screen: no track sends sound, whatever the app asked.
+    /// The app's own mute is kept apart, and a track is open only when both allow it.
     static var mutedBySystem: Bool { lock.withLock { systemMuted } }
 
-    /// The person used the app's mute button: it wins, and the system screen follows.
-    static func appSetMicrophone(_ enabled: Bool) {
+    /// The app set its microphone. With the track open it is the person's button: turning it on
+    /// lifts the system mute too, and the system screen follows. Before that it is only setup.
+    static func appSetMicrophone(_ enabled: Bool, trackOpen: Bool) {
+        guard trackOpen else { return }
         let follows = lock.withLock { () -> Bool in
             if enabled { systemMuted = false }
             return held
@@ -51,8 +54,7 @@ enum SystemCallAudio {
         NotificationCenter.default.addObserver(forName: muted, object: nil, queue: nil) { note in
             guard let value = (note.object as? NSNumber)?.boolValue else { return }
             lock.withLock { systemMuted = value }
-            // Both buttons drive one state: the last one the person used decides.
-            WebRtcRuntime.setAllMicrophones(enabled: !value)
+            WebRtcRuntime.refreshMicrophones()
         },
     ]
 

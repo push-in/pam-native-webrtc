@@ -114,10 +114,12 @@ public final class RtcLocalMedia: @unchecked Sendable {
             if self.audioTrack == nil {
                 let source = self.factory.audioSource(with: RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil))
                 let track = self.factory.audioTrack(with: source, trackId: "audio-\(self.id)")
-                track.isEnabled = self.microphoneEnabled && !SystemCallAudio.mutedBySystem
+                track.isEnabled = false
                 self.lock.lock()
                 self.audio = track
                 self.lock.unlock()
+                // After the track is stored: a mute that arrives meanwhile is not lost.
+                self.refreshMicrophone()
             }
             guard self.config.video, self.videoTrack == nil else {
                 self.finishStart(nil)
@@ -190,9 +192,14 @@ public final class RtcLocalMedia: @unchecked Sendable {
     func setMicrophone(_ enabled: Bool) {
         lock.lock()
         microphoneEnabled = enabled
-        let track = audio
         lock.unlock()
-        track?.isEnabled = enabled
+        refreshMicrophone()
+    }
+
+    func refreshMicrophone() {
+        lock.lock()
+        defer { lock.unlock() }
+        audio?.isEnabled = microphoneEnabled && !SystemCallAudio.mutedBySystem
     }
 
     func setCamera(_ enabled: Bool, _ completion: @escaping ModuleCompletion) {

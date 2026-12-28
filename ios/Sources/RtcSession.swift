@@ -139,6 +139,16 @@ public enum WebRtcRuntime {
         streams.forEach { $0.setMicrophone(enabled) }
     }
 
+    /// The system call screen was muted or unmuted: every track is evaluated again.
+    static func refreshMicrophones() {
+        lock.lock()
+        let all = Array(sessions.values)
+        let streams = Array(medias.values)
+        lock.unlock()
+        all.forEach { $0.refreshMicrophone() }
+        streams.forEach { $0.refreshMicrophone() }
+    }
+
     /// Observes a session track (or a local media preview, by media id and `trackLocal`) on the main thread, immediately and on every change.
     static func observe(_ sessionId: String, track: Int, observer: @escaping (RTCVideoTrack?) -> Void) -> () -> Void {
         let key = key(sessionId, track)
@@ -257,8 +267,10 @@ public final class RtcSession: NSObject, RTCPeerConnectionDelegate, @unchecked S
                 let source = self.factory.audioSource(with: RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil))
                 let track = self.factory.audioTrack(with: source, trackId: "audio-\(self.id)")
                 self.peer.add(track, streamIds: ["stream-\(self.id)"])
+                track.isEnabled = false
                 self.localAudio = track
-                track.isEnabled = self.microphoneEnabled && !SystemCallAudio.mutedBySystem
+                // After the track is stored: a mute that arrives meanwhile is not lost.
+                self.refreshMicrophone()
             }
             guard self.config.video, self.localVideo == nil else {
                 self.emit(Self.eventLocalReady)
@@ -393,8 +405,12 @@ public final class RtcSession: NSObject, RTCPeerConnectionDelegate, @unchecked S
     func setMicrophone(_ enabled: Bool) {
         localMedia?.setMicrophone(enabled)
         microphoneEnabled = enabled
-        localAudio?.isEnabled = enabled
+        refreshMicrophone()
     }
+
+    var microphoneOpen: Bool { localAudio != nil || localMedia?.audioTrack != nil }
+
+    func refreshMicrophone() { localAudio?.isEnabled = microphoneEnabled && !SystemCallAudio.mutedBySystem }
 
     func setCamera(_ enabled: Bool, _ completion: @escaping ModuleCompletion) {
         if let localMedia {
