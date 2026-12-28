@@ -15,6 +15,8 @@ import WebRTC
 /// The provider lives in another plugin (`pam-native-calls`) or in the app, so
 /// the link is the name of the notification, not a dependency.
 enum SystemCallAudio {
+    /// The person answered and the session is on its way (true), or the call ended before it came (false).
+    static let answering = Notification.Name("dev.pam.calls.answering")
     static let activated = Notification.Name("dev.pam.calls.audioActivated")
     static let deactivated = Notification.Name("dev.pam.calls.audioDeactivated")
     /// The mute button of the system call screen; the object is the new state (NSNumber).
@@ -24,10 +26,11 @@ enum SystemCallAudio {
 
     private static let lock = NSLock()
     private static var held = false
+    private static var awaited = false
     private static var systemMuted = false
 
-    /// CallKit activated the session and still owns it: nobody else activates it.
-    static var ownsSession: Bool { lock.withLock { held } }
+    /// CallKit activated the session, or is about to: nobody else activates or deactivates it.
+    static var ownsSession: Bool { lock.withLock { held || awaited } }
 
     /// Muted on the system call screen: no track sends sound, whatever the app asked.
     /// The app's own mute is kept apart, and a track is open only when both allow it.
@@ -47,6 +50,10 @@ enum SystemCallAudio {
     static func observe() { _ = observers }
 
     private static let observers: [NSObjectProtocol] = [
+        NotificationCenter.default.addObserver(forName: answering, object: nil, queue: nil) { note in
+            guard let value = (note.object as? NSNumber)?.boolValue else { return }
+            value ? expectActivation() : giveUp()
+        },
         NotificationCenter.default.addObserver(forName: activated, object: nil, queue: nil) { didActivate(session($0)) },
         NotificationCenter.default.addObserver(forName: deactivated, object: nil, queue: nil) { didDeactivate(session($0)) },
         NotificationCenter.default.addObserver(forName: muted, object: nil, queue: nil) { note in
@@ -56,16 +63,38 @@ enum SystemCallAudio {
         },
     ]
 
+    /// WebRTC throws its audio unit away when it opens it before the activation, and nothing
+    /// brings it back. In manual mode it only prepares the unit, and starts it in `didActivate`.
+    private static func expectActivation() {
+        let busy = lock.withLock { () -> Bool in defer { awaited = true }; return held || awaited }
+        if !busy { silence() }
+    }
+
+    private static func giveUp() {
+        let idle = lock.withLock { () -> Bool in defer { awaited = false }; return awaited && !held }
+        guard idle else { return }
+        let session = RTCAudioSession.sharedInstance()
+        session.useManualAudio = false
+        // A live stream that was playing starts again.
+        session.isAudioEnabled = true
+        session.isAudioEnabled = false
+    }
+
+    /// "On" comes first because the first change of a process is compared with "off" and would be lost.
+    private static func silence() {
+        let session = RTCAudioSession.sharedInstance()
+        session.isAudioEnabled = true
+        session.useManualAudio = true
+        session.isAudioEnabled = false
+    }
+
     private static func didActivate(_ system: AVAudioSession) {
-        let repeated = lock.withLock { () -> Bool in defer { held = true }; return held }
+        let repeated = lock.withLock { () -> Bool in defer { held = true; awaited = false }; return held }
         let session = RTCAudioSession.sharedInstance()
         // WebRTC counts activations: a second one without a deactivation would never be undone.
         if !repeated { session.audioSessionDidActivate(system) }
         // Off and on again: the only way to make WebRTC restart an audio unit it believes is running.
-        // "On" comes first because the first change of a process is compared with "off" and would be lost.
-        session.isAudioEnabled = true
-        session.useManualAudio = true
-        session.isAudioEnabled = false
+        silence()
         session.isAudioEnabled = true
         CallAudioSession.shared.systemActivated()
     }
@@ -76,6 +105,11 @@ enum SystemCallAudio {
         guard wasHeld else { return }
         let session = RTCAudioSession.sharedInstance()
         session.audioSessionDidDeactivate(system)
+        // Another call was answered over this one: its activation comes next.
+        if lock.withLock({ awaited }) {
+            session.isAudioEnabled = false
+            return
+        }
         // Back to automatic: a live stream or a call without CallKit starts its own audio.
         session.useManualAudio = false
         session.isAudioEnabled = false

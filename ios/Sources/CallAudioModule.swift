@@ -3,6 +3,7 @@ import AVFoundation
 import Foundation
 import PamNative
 import UIKit
+import WebRTC
 
 /// PAM module `call-audio` (InCallManager replacement) on AVAudioSession.
 public final class CallAudioModule: NativeModule, @unchecked Sendable {
@@ -103,9 +104,11 @@ final class CallAudioSession: @unchecked Sendable {
         if let routeObserver { NotificationCenter.default.removeObserver(routeObserver) }
         routeObserver = nil
         setMicrophoneMute(false)
+        RTCAudioSessionConfiguration.setWebRTC(RTCAudioSessionConfiguration())
         let session = AVAudioSession.sharedInstance()
         try? session.overrideOutputAudioPort(.none)
-        try? session.setActive(false, options: .notifyOthersOnDeactivation)
+        // CallKit deactivates its own session: doing it here would silence the next call.
+        if !SystemCallAudio.ownsSession { try? session.setActive(false, options: .notifyOthersOnDeactivation) }
         lastRoute = 0
     }
 
@@ -203,11 +206,15 @@ final class CallAudioSession: @unchecked Sendable {
 
     private func applyRoute() throws {
         let session = AVAudioSession.sharedInstance()
-        try session.setCategory(
-            .playAndRecord,
-            mode: mode == Self.modeVideo ? .videoChat : .voiceChat,
-            options: Self.categoryOptions(speaker: speakerRequested, bluetooth: preferBluetooth)
-        )
+        let sessionMode: AVAudioSession.Mode = mode == Self.modeVideo ? .videoChat : .voiceChat
+        let options = Self.categoryOptions(speaker: speakerRequested, bluetooth: preferBluetooth)
+        // WebRTC configures the session again when its audio unit starts: the same values keep the route.
+        let configuration = RTCAudioSessionConfiguration.webRTC()
+        configuration.category = AVAudioSession.Category.playAndRecord.rawValue
+        configuration.categoryOptions = options
+        configuration.mode = sessionMode.rawValue
+        RTCAudioSessionConfiguration.setWebRTC(configuration)
+        try session.setCategory(.playAndRecord, mode: sessionMode, options: options)
         let inputs = session.availableInputs ?? []
         let bluetoothInput = inputs.first { $0.portType == .bluetoothHFP || $0.portType == .bluetoothLE }
         let wiredInput = inputs.first { $0.portType == .headsetMic || $0.portType == .usbAudio }

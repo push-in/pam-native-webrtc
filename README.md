@@ -55,7 +55,7 @@ The full walk-through (peer connection, group calls with `LocalMedia`, `RtcVideo
 | Platform | Support | Notes |
 | --- | --- | --- |
 | Android | API 24+ | WebRTC M155 (`org.jitsi:webrtc` 155.0.1) |
-| iOS | 15.0+ | WebRTC M155 (`stasel/WebRTC` 155.0.0 Swift package); not validated on a device yet |
+| iOS | 15.0+ | WebRTC M155 (`stasel/WebRTC` 155.0.0 Swift package); calls validated on an iPhone |
 | PAM Native | 1.53.1 to < 2.0.0 | From `pam-native.plugin.json`; PHP 8.5+ |
 
 <a id="requirements"></a>
@@ -70,7 +70,7 @@ Request `PermissionKind::Microphone` (and `PermissionKind::Camera` for video) wi
 
 - Android dependency `org.jitsi:webrtc:155.0.1` adds `libjingle_peerconnection_so.so` for each ABI: 12.6 MB on arm64-v8a, 7.1 MB on armeabi-v7a, 16.6 MB on x86_64 and 13.0 MB on x86 (uncompressed). The 64-bit libraries have 16 KB-aligned segments.
 - The iOS camera and microphone strings are identical to `pam-native-media`/`pam-native-camera` on purpose: the CLI fails the Info.plist merge when two plugins declare different values for the same key.
-- For incoming calls on iOS use `pushinbr/pam-native-calls` (CallKit). Apps cannot play the user's system ringtone; `CallAudio::ringtone()` plays an alert sound with vibration instead. With CallKit, start `CallAudio` after CallKit activates the audio session (`Notification.Name.pamCallAudioActivated`).
+- For incoming calls on iOS use `pushinbr/pam-native-calls` (CallKit). Apps cannot play the user's system ringtone; `CallAudio::ringtone()` plays an alert sound with vibration instead. With `pam-native-calls` 0.2.6 the sound follows CallKit by itself: start `CallAudio` as soon as the call is answered.
 
 <a id="what-you-can-build"></a>
 ## <picture><img src=".github/assets/icons/sparkle.svg" width="22" height="22" alt=""></picture> What you can build

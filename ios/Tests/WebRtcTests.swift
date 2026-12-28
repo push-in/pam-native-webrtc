@@ -350,6 +350,44 @@ final class WebRtcTests: XCTestCase {
         }
     }
 
+    /// Answered call: WebRTC may not open its audio before CallKit activates the session.
+    func testAnAnsweredCallWaitsForTheActivation() {
+        SystemCallAudio.observe()
+        let session = RTCAudioSession.sharedInstance()
+        func post(_ name: Notification.Name, _ object: Any) { NotificationCenter.default.post(name: name, object: object) }
+
+        post(SystemCallAudio.answering, NSNumber(value: true))
+        XCTAssertTrue(SystemCallAudio.ownsSession)
+        XCTAssertTrue(session.useManualAudio)
+        XCTAssertFalse(session.isAudioEnabled)
+        post(SystemCallAudio.activated, AVAudioSession.sharedInstance())
+        XCTAssertTrue(session.isAudioEnabled)
+
+        // Another call is answered over it: the first one goes and the second still waits.
+        post(SystemCallAudio.answering, NSNumber(value: true))
+        XCTAssertTrue(session.isAudioEnabled)
+        post(SystemCallAudio.deactivated, AVAudioSession.sharedInstance())
+        XCTAssertTrue(SystemCallAudio.ownsSession)
+        XCTAssertTrue(session.useManualAudio)
+        XCTAssertFalse(session.isAudioEnabled)
+
+        // It ends before the activation: audio without CallKit works again.
+        post(SystemCallAudio.answering, NSNumber(value: false))
+        XCTAssertFalse(SystemCallAudio.ownsSession)
+        XCTAssertFalse(session.useManualAudio)
+    }
+
+    /// WebRTC configures the session again when its unit starts: it must use the values of the call.
+    func testTheCallConfigurationIsTheOneWebRtcUses() throws {
+        try? CallAudioSession.shared.start(mode: CallAudioSession.modeVideo)
+        XCTAssertEqual(RTCAudioSessionConfiguration.webRTC().mode, AVAudioSession.Mode.videoChat.rawValue)
+        XCTAssertTrue(RTCAudioSessionConfiguration.webRTC().categoryOptions.contains(.defaultToSpeaker))
+        try? CallAudioSession.shared.setSpeaker(false)
+        XCTAssertFalse(RTCAudioSessionConfiguration.webRTC().categoryOptions.contains(.defaultToSpeaker))
+        CallAudioSession.shared.stop()
+        XCTAssertEqual(RTCAudioSessionConfiguration.webRTC().mode, AVAudioSession.Mode.voiceChat.rawValue)
+    }
+
     /// The person never sees "muted" while being heard: a track is open only when both buttons allow it.
     func testTheTrackIsOpenOnlyWhenTheAppAndTheSystemScreenAllowIt() throws {
         _ = module

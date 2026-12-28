@@ -15,6 +15,14 @@
   activates the session and does not activate it again meanwhile. No new
   dependency; an app with its own `CXProviderDelegate` can post the same
   notifications, with the `AVAudioSession` as the object.
+- iOS: an answered call waits for CallKit. From the moment the person answers
+  (`dev.pam.calls.answering`, `pam-native-calls` 0.2.6) WebRTC only prepares its
+  audio unit; before, it opened the unit too early, failed and never tried again.
+- iOS: the speaker and the video mode chosen in `CallAudio` stay when WebRTC
+  starts its audio. It configured the session again with its own defaults, and
+  the sound went back to the earpiece.
+- iOS: `CallAudio.stop()` leaves the session alone while CallKit owns it, so a
+  call that comes right after keeps its sound.
 - iOS: the mute button of the system call screen mutes the call. With
   `pam-native-calls` 0.2.6 the microphone is open only when that button and the
   app's own (`enableMicrophone()`) both allow it. Turning the app's on during a
