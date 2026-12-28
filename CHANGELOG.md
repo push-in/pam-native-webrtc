@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.4.4 - 2026-12-28
+
+### Fixed
+
+- iOS: calls reported to CallKit have sound in both directions. CallKit owns
+  the audio session of a system call. In an outgoing call it stopped the audio
+  unit WebRTC had started, and WebRTC kept believing that it was running: the
+  other side heard less than a second. In an answered call iOS refused the
+  activation that WebRTC and `CallAudio` asked for, and nothing was sent or
+  played. The plugin now follows the `dev.pam.calls.audioActivated` and
+  `dev.pam.calls.audioDeactivated` notifications that `pam-native-calls` posts,
+  from the moment the modules load: it restarts WebRTC's audio when CallKit
+  activates the session and does not activate it again meanwhile. No new
+  dependency; an app with its own `CXProviderDelegate` can post the same
+  notifications, with the `AVAudioSession` as the object.
+
 ## 0.4.3 - 2026-12-27
 
 ### Fixed

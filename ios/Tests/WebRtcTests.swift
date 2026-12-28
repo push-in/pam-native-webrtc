@@ -322,6 +322,34 @@ final class WebRtcTests: XCTestCase {
         XCTAssertFalse(call(audioModule, "unknown", [:]).ok)
     }
 
+    /// CallKit stops the audio unit without telling WebRTC: its activation has to switch WebRTC's audio off and on.
+    func testCallKitActivationRestartsTheAudioAndOwnsTheSession() {
+        final class Probe: NSObject, RTCAudioSessionDelegate {
+            var changes: [Bool] = []
+            func audioSession(_ audioSession: RTCAudioSession, didChangeCanPlayOrRecord canPlayOrRecord: Bool) {
+                changes.append(canPlayOrRecord)
+            }
+        }
+        _ = module
+        SystemCallAudio.observe()
+        let session = RTCAudioSession.sharedInstance()
+        let probe = Probe()
+        session.add(probe)
+        defer { session.remove(probe) }
+        for _ in 0..<2 {
+            probe.changes = []
+            NotificationCenter.default.post(name: SystemCallAudio.activated, object: AVAudioSession.sharedInstance())
+            XCTAssertEqual(Array(probe.changes.suffix(2)), [false, true], "off and then on, in the first call too")
+            XCTAssertLessThanOrEqual(probe.changes.count, 3, "one observer per process")
+            XCTAssertTrue(session.isActive)
+            XCTAssertTrue(SystemCallAudio.ownsSession)
+            NotificationCenter.default.post(name: SystemCallAudio.deactivated, object: AVAudioSession.sharedInstance())
+            XCTAssertFalse(session.isActive)
+            XCTAssertFalse(SystemCallAudio.ownsSession)
+            XCTAssertFalse(session.useManualAudio, "audio without CallKit starts by itself again")
+        }
+    }
+
     func testRouteMappingPrefersBluetoothThenWired() {
         XCTAssertEqual(CallAudioSession.route(of: [.builtInReceiver]), CallAudioSession.routeEarpiece)
         XCTAssertEqual(CallAudioSession.route(of: [.builtInSpeaker]), CallAudioSession.routeSpeaker)

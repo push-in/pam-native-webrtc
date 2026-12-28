@@ -410,6 +410,16 @@ $test('consumer rules keep the classes libwebrtc loads by name', static function
     $check(preg_grep('/^-keep class org\.jni_zero\.\S+ \{ \*; \}$/', $rules) === [], 'a wider org.jni_zero rule does not compile with R8');
 });
 
+$test('iOS hands the CallKit audio session to WebRTC', static function () use ($check): void {
+    $root = dirname(__DIR__).'/ios/Sources';
+    $bridge = (string) file_get_contents($root.'/SystemCallAudio.swift');
+    $check(str_contains($bridge, '"dev.pam.calls.audioActivated"') && str_contains($bridge, 'audioSessionDidActivate('), 'activation reaches RTCAudioSession');
+    $check(str_contains($bridge, '"dev.pam.calls.audioDeactivated"') && str_contains($bridge, 'audioSessionDidDeactivate('), 'deactivation reaches RTCAudioSession');
+    $check(str_contains($bridge, 'useManualAudio = true') && str_contains($bridge, 'useManualAudio = false'), 'the audio restarts and goes back to automatic');
+    $check(str_contains((string) file_get_contents($root.'/WebRtcModule.swift'), 'public init() { SystemCallAudio.observe() }'), 'the observers start with the module, before a call is answered');
+    $check(str_contains((string) file_get_contents($root.'/CallAudioModule.swift'), 'if !SystemCallAudio.ownsSession { try AVAudioSession.sharedInstance().setActive(true) }'), 'CallAudio leaves the activation to CallKit');
+});
+
 $failed = 0;
 foreach ($tests as $name => $body) {
     try {

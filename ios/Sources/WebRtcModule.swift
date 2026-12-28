@@ -5,7 +5,7 @@ import WebRTC
 
 /// PAM module `webrtc`: peer connections addressed by session id.
 public final class WebRtcModule: NativeModule, ClosableNativeModule, @unchecked Sendable {
-    public init() {}
+    public init() { SystemCallAudio.observe() }
 
     public func invoke(method: String, payload: Data, completion: @escaping ModuleCompletion) {
         do {
