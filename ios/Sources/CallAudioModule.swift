@@ -206,7 +206,8 @@ final class CallAudioSession: @unchecked Sendable {
 
     private func applyRoute() throws {
         let session = AVAudioSession.sharedInstance()
-        let sessionMode: AVAudioSession.Mode = mode == Self.modeVideo ? .videoChat : .voiceChat
+        // `videoChat` sends the sound to the speaker by itself: only when the speaker is wanted.
+        let sessionMode: AVAudioSession.Mode = mode == Self.modeVideo && speakerRequested ? .videoChat : .voiceChat
         let options = Self.categoryOptions(speaker: speakerRequested, bluetooth: preferBluetooth)
         // WebRTC configures the session again when its audio unit starts: the same values keep the route.
         let configuration = RTCAudioSessionConfiguration.webRTC()

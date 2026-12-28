@@ -27,6 +27,8 @@ enum SystemCallAudio {
     private static let lock = NSLock()
     private static var held = false
     private static var awaited = false
+    /// Something else (a live stream) had audio when the person answered.
+    private static var interrupted = false
     private static var systemMuted = false
 
     /// CallKit activated the session, or is about to: nobody else activates or deactivates it.
@@ -66,16 +68,26 @@ enum SystemCallAudio {
     /// WebRTC throws its audio unit away when it opens it before the activation, and nothing
     /// brings it back. In manual mode it only prepares the unit, and starts it in `didActivate`.
     private static func expectActivation() {
-        let busy = lock.withLock { () -> Bool in defer { awaited = true }; return held || awaited }
+        let playing = WebRtcRuntime.hasMicrophones
+        let busy = lock.withLock { () -> Bool in
+            defer { awaited = true; systemMuted = false; interrupted = playing }
+            return held || awaited
+        }
         if !busy { silence() }
     }
 
     private static func giveUp() {
-        let idle = lock.withLock { () -> Bool in defer { awaited = false }; return awaited && !held }
+        let (idle, resume) = lock.withLock { () -> (Bool, Bool) in
+            defer { awaited = false }
+            guard awaited && !held else { return (false, false) }
+            systemMuted = false
+            return (true, interrupted)
+        }
         guard idle else { return }
         let session = RTCAudioSession.sharedInstance()
         session.useManualAudio = false
-        // A live stream that was playing starts again.
+        // Only what the call interrupted starts again: the call that ended never opens its microphone.
+        guard resume else { return }
         session.isAudioEnabled = true
         session.isAudioEnabled = false
     }
@@ -100,8 +112,11 @@ enum SystemCallAudio {
     }
 
     private static func didDeactivate(_ system: AVAudioSession) {
-        // The next call starts unmuted; tracks still open keep the state they have.
-        let wasHeld = lock.withLock { () -> Bool in defer { held = false; systemMuted = false }; return held }
+        // The next call starts unmuted, unless it is the one being answered: that mute is already its own.
+        let wasHeld = lock.withLock { () -> Bool in
+            defer { held = false; if !awaited { systemMuted = false } }
+            return held
+        }
         guard wasHeld else { return }
         let session = RTCAudioSession.sharedInstance()
         session.audioSessionDidDeactivate(system)

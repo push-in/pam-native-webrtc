@@ -55,7 +55,7 @@ The full walk-through (peer connection, group calls with `LocalMedia`, `RtcVideo
 | Platform | Support | Notes |
 | --- | --- | --- |
 | Android | API 24+ | WebRTC M155 (`org.jitsi:webrtc` 155.0.1) |
-| iOS | 15.0+ | WebRTC M155 (`stasel/WebRTC` 155.0.0 Swift package); calls validated on an iPhone |
+| iOS | 15.0+ | WebRTC M155 (`stasel/WebRTC` 155.0.0 Swift package); outgoing calls validated on an iPhone |
 | PAM Native | 1.53.1 to < 2.0.0 | From `pam-native.plugin.json`; PHP 8.5+ |
 
 <a id="requirements"></a>

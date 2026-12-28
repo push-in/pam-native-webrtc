@@ -139,6 +139,14 @@ public enum WebRtcRuntime {
         streams.forEach { $0.setMicrophone(enabled) }
     }
 
+    static var hasMicrophones: Bool {
+        lock.lock()
+        let all = Array(sessions.values)
+        let streams = Array(medias.values)
+        lock.unlock()
+        return all.contains { $0.microphoneOpen } || streams.contains { $0.audioTrack != nil }
+    }
+
     /// The system call screen was muted or unmuted: every track is evaluated again.
     static func refreshMicrophones() {
         lock.lock()

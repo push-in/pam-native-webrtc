@@ -74,7 +74,8 @@ final class WebRtcTests: XCTestCase {
         pump("caller", "callee", states: callerStates, tracks: NSMutableArray())
         pump("callee", "caller", states: calleeStates, tracks: calleeTracks)
         let started = rtc("startLocal", "caller")
-        try XCTSkipUnless(started.ok, "No camera: \(started.message)")
+        if RTCCameraVideoCapturer.captureDevices().isEmpty { throw XCTSkip("No camera: \(started.message)") }
+        XCTAssertTrue(started.ok, started.message)
         XCTAssertTrue(rtc("startLocal", "callee").ok)
         XCTAssertNotNil(WebRtcRuntime.session("caller")?.localVideo)
 
@@ -367,13 +368,16 @@ final class WebRtcTests: XCTestCase {
         // Another call is answered over it: the first one goes and the second still waits.
         post(SystemCallAudio.answering, NSNumber(value: true))
         XCTAssertTrue(session.isAudioEnabled)
+        post(SystemCallAudio.muted, NSNumber(value: true))
         post(SystemCallAudio.deactivated, AVAudioSession.sharedInstance())
+        XCTAssertTrue(SystemCallAudio.mutedBySystem, "muted in the new call, not in the one that goes")
         XCTAssertTrue(SystemCallAudio.ownsSession)
         XCTAssertTrue(session.useManualAudio)
         XCTAssertFalse(session.isAudioEnabled)
 
         // It ends before the activation: audio without CallKit works again.
         post(SystemCallAudio.answering, NSNumber(value: false))
+        XCTAssertFalse(SystemCallAudio.mutedBySystem, "the mute of a call that ended stays with it")
         XCTAssertFalse(SystemCallAudio.ownsSession)
         XCTAssertFalse(session.useManualAudio)
     }
@@ -385,6 +389,7 @@ final class WebRtcTests: XCTestCase {
         XCTAssertTrue(RTCAudioSessionConfiguration.webRTC().categoryOptions.contains(.defaultToSpeaker))
         try? CallAudioSession.shared.setSpeaker(false)
         XCTAssertFalse(RTCAudioSessionConfiguration.webRTC().categoryOptions.contains(.defaultToSpeaker))
+        XCTAssertEqual(RTCAudioSessionConfiguration.webRTC().mode, AVAudioSession.Mode.voiceChat.rawValue)
         CallAudioSession.shared.stop()
         XCTAssertEqual(RTCAudioSessionConfiguration.webRTC().mode, AVAudioSession.Mode.voiceChat.rawValue)
     }
