@@ -114,7 +114,7 @@ public final class RtcLocalMedia: @unchecked Sendable {
             if self.audioTrack == nil {
                 let source = self.factory.audioSource(with: RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil))
                 let track = self.factory.audioTrack(with: source, trackId: "audio-\(self.id)")
-                track.isEnabled = self.microphoneEnabled
+                track.isEnabled = self.microphoneEnabled && !SystemCallAudio.mutedBySystem
                 self.lock.lock()
                 self.audio = track
                 self.lock.unlock()

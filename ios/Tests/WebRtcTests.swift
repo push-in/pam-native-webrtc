@@ -350,6 +350,32 @@ final class WebRtcTests: XCTestCase {
         }
     }
 
+    func testTheMuteButtonOfTheSystemScreenAndOfTheAppAreOneState() throws {
+        _ = module
+        SystemCallAudio.observe()
+        let media = try WebRtcRuntime.createMedia(RtcMediaConfig(id: "mute-test", video: false, facing: 1, width: 640, height: 480, fps: 15))
+        defer { WebRtcRuntime.closeMedia("mute-test") }
+        func system(_ muted: Bool) { NotificationCenter.default.post(name: SystemCallAudio.muted, object: NSNumber(value: muted)) }
+        var asked: [Bool] = []
+        let observer = NotificationCenter.default.addObserver(forName: SystemCallAudio.setMuted, object: nil, queue: nil) {
+            asked.append(($0.object as? NSNumber)?.boolValue ?? false)
+        }
+        defer { NotificationCenter.default.removeObserver(observer) }
+        NotificationCenter.default.post(name: SystemCallAudio.activated, object: AVAudioSession.sharedInstance())
+        system(true)
+        XCTAssertFalse(media.microphoneEnabled)
+        XCTAssertTrue(SystemCallAudio.mutedBySystem)
+        system(false)
+        XCTAssertTrue(media.microphoneEnabled)
+        system(true)
+        SystemCallAudio.appSetMicrophone(true)
+        XCTAssertFalse(SystemCallAudio.mutedBySystem)
+        XCTAssertEqual(asked, [false], "the system screen follows the app's button")
+        NotificationCenter.default.post(name: SystemCallAudio.deactivated, object: AVAudioSession.sharedInstance())
+        SystemCallAudio.appSetMicrophone(false)
+        XCTAssertEqual(asked, [false], "nothing to follow without a system call")
+    }
+
     func testRouteMappingPrefersBluetoothThenWired() {
         XCTAssertEqual(CallAudioSession.route(of: [.builtInReceiver]), CallAudioSession.routeEarpiece)
         XCTAssertEqual(CallAudioSession.route(of: [.builtInSpeaker]), CallAudioSession.routeSpeaker)

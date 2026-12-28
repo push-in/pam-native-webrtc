@@ -15,6 +15,10 @@
   activates the session and does not activate it again meanwhile. No new
   dependency; an app with its own `CXProviderDelegate` can post the same
   notifications, with the `AVAudioSession` as the object.
+- iOS: the mute button of the system call screen mutes the call. With
+  `pam-native-calls` 0.2.6 it and the app's own button (`enableMicrophone()`)
+  are one state: the last one used decides, and the system screen shows it.
+  With an older version the system button still does nothing.
 
 ## 0.4.3 - 2026-12-27
 

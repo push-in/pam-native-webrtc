@@ -201,6 +201,7 @@ public final class RtcSession: NSObject, RTCPeerConnectionDelegate, @unchecked S
     private var capturer: RTCCameraVideoCapturer?
     private var videoSource: RTCVideoSource?
     private var localAudio: RTCAudioTrack?
+    private var microphoneEnabled = true
     private var capturing = false
     private var front: Bool
     private var closed = false
@@ -257,6 +258,7 @@ public final class RtcSession: NSObject, RTCPeerConnectionDelegate, @unchecked S
                 let track = self.factory.audioTrack(with: source, trackId: "audio-\(self.id)")
                 self.peer.add(track, streamIds: ["stream-\(self.id)"])
                 self.localAudio = track
+                track.isEnabled = self.microphoneEnabled && !SystemCallAudio.mutedBySystem
             }
             guard self.config.video, self.localVideo == nil else {
                 self.emit(Self.eventLocalReady)
@@ -390,6 +392,7 @@ public final class RtcSession: NSObject, RTCPeerConnectionDelegate, @unchecked S
 
     func setMicrophone(_ enabled: Bool) {
         localMedia?.setMicrophone(enabled)
+        microphoneEnabled = enabled
         localAudio?.isEnabled = enabled
     }
 

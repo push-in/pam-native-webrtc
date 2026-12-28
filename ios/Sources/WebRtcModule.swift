@@ -53,7 +53,10 @@ public final class WebRtcModule: NativeModule, ClosableNativeModule, @unchecked 
                     succeed(completion, ["added": .flag(added)])
                 }
             case "setMicrophone":
-                try WebRtcRuntime.sessionOrThrow(id).setMicrophone(values.flag("enabled", true))
+                let enabled = values.flag("enabled", true)
+                let session = try WebRtcRuntime.sessionOrThrow(id)
+                SystemCallAudio.appSetMicrophone(enabled)
+                session.setMicrophone(enabled)
                 succeed(completion)
             case "setCamera":
                 try WebRtcRuntime.sessionOrThrow(id).setCamera(values.flag("enabled", true), completion)
@@ -90,7 +93,9 @@ public final class WebRtcModule: NativeModule, ClosableNativeModule, @unchecked 
             try WebRtcRuntime.mediaOrThrow(id).start(completion)
         case "mediaSetMicrophone":
             let media = try WebRtcRuntime.mediaOrThrow(id)
-            media.setMicrophone(values.flag("enabled", true))
+            let enabled = values.flag("enabled", true)
+            SystemCallAudio.appSetMicrophone(enabled)
+            media.setMicrophone(enabled)
             succeed(completion, media.snapshot())
         case "mediaSetCamera":
             try WebRtcRuntime.mediaOrThrow(id).setCamera(values.flag("enabled", true), completion)

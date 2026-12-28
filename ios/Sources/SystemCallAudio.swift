@@ -17,12 +17,29 @@ import WebRTC
 enum SystemCallAudio {
     static let activated = Notification.Name("dev.pam.calls.audioActivated")
     static let deactivated = Notification.Name("dev.pam.calls.audioDeactivated")
+    /// The mute button of the system call screen; the object is the new state (NSNumber).
+    static let muted = Notification.Name("dev.pam.calls.muted")
+    /// Asks the system call screen to show the state of the app's own mute button.
+    static let setMuted = Notification.Name("dev.pam.calls.setMuted")
 
     private static let lock = NSLock()
     private static var held = false
+    private static var systemMuted = false
 
     /// CallKit activated the session and still owns it: nobody else activates it.
     static var ownsSession: Bool { lock.withLock { held } }
+
+    /// Muted on the system call screen: a track that opens now starts without sound.
+    static var mutedBySystem: Bool { lock.withLock { systemMuted } }
+
+    /// The person used the app's mute button: it wins, and the system screen follows.
+    static func appSetMicrophone(_ enabled: Bool) {
+        let follows = lock.withLock { () -> Bool in
+            if enabled { systemMuted = false }
+            return held
+        }
+        if follows { NotificationCenter.default.post(name: setMuted, object: NSNumber(value: !enabled)) }
+    }
 
     /// Registers the observers once per process, when the modules load: an
     /// answered call activates the session before anything else runs.
@@ -31,12 +48,19 @@ enum SystemCallAudio {
     private static let observers: [NSObjectProtocol] = [
         NotificationCenter.default.addObserver(forName: activated, object: nil, queue: nil) { didActivate(session($0)) },
         NotificationCenter.default.addObserver(forName: deactivated, object: nil, queue: nil) { didDeactivate(session($0)) },
+        NotificationCenter.default.addObserver(forName: muted, object: nil, queue: nil) { note in
+            guard let value = (note.object as? NSNumber)?.boolValue else { return }
+            lock.withLock { systemMuted = value }
+            // Both buttons drive one state: the last one the person used decides.
+            WebRtcRuntime.setAllMicrophones(enabled: !value)
+        },
     ]
 
     private static func didActivate(_ system: AVAudioSession) {
-        lock.withLock { held = true }
+        let repeated = lock.withLock { () -> Bool in defer { held = true }; return held }
         let session = RTCAudioSession.sharedInstance()
-        session.audioSessionDidActivate(system)
+        // WebRTC counts activations: a second one without a deactivation would never be undone.
+        if !repeated { session.audioSessionDidActivate(system) }
         // Off and on again: the only way to make WebRTC restart an audio unit it believes is running.
         // "On" comes first because the first change of a process is compared with "off" and would be lost.
         session.isAudioEnabled = true
@@ -47,7 +71,9 @@ enum SystemCallAudio {
     }
 
     private static func didDeactivate(_ system: AVAudioSession) {
-        lock.withLock { held = false }
+        // The next call starts unmuted; tracks still open keep the state they have.
+        let wasHeld = lock.withLock { () -> Bool in defer { held = false; systemMuted = false }; return held }
+        guard wasHeld else { return }
         let session = RTCAudioSession.sharedInstance()
         session.audioSessionDidDeactivate(system)
         // Back to automatic: a live stream or a call without CallKit starts its own audio.
