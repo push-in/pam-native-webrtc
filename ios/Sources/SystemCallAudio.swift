@@ -29,6 +29,8 @@ enum SystemCallAudio {
     private static var awaited = false
     /// Something else (a live stream) had audio when the person answered.
     private static var interrupted = false
+    /// The call ended before the activation and the app has not closed it yet: audio stays off.
+    private static var ending = false
     private static var systemMuted = false
 
     /// CallKit activated the session, or is about to: nobody else activates or deactivates it.
@@ -71,9 +73,9 @@ enum SystemCallAudio {
         let playing = WebRtcRuntime.hasMicrophones
         let busy = lock.withLock { () -> Bool in
             // With a system call active, the open microphone is its own, not a live stream's.
-            if !awaited { interrupted = playing && !held }
-            defer { awaited = true; systemMuted = false }
-            return held || awaited
+            if !awaited { interrupted = playing && !held && !ending }
+            defer { awaited = true; systemMuted = false; ending = false }
+            return held || awaited || ending
         }
         if !busy { silence() }
     }
@@ -87,13 +89,23 @@ enum SystemCallAudio {
         }
         guard idle else { return }
         let session = RTCAudioSession.sharedInstance()
-        // Leaving manual mode starts the audio by itself. With nothing playing before the answer, every
-        // open microphone belongs to the call that ended: closed first, it never captures after the end.
-        if !resume { WebRtcRuntime.setAllMicrophones(enabled: false) }
+        // Leaving manual mode starts the audio of what is open. With nothing playing before the answer,
+        // that is the call that ended: its microphones close now, and manual mode stays until it is gone.
+        guard resume else {
+            WebRtcRuntime.setAllMicrophones(enabled: false)
+            lock.withLock { ending = true }
+            if WebRtcRuntime.isEmpty { settle() }
+            return
+        }
         session.useManualAudio = false
-        guard resume else { return }
         session.isAudioEnabled = true
         session.isAudioEnabled = false
+    }
+
+    /// The call that ended is closed, or something new opens: audio without CallKit works again.
+    static func settle() {
+        let due = lock.withLock { () -> Bool in defer { ending = false }; return ending && !held && !awaited }
+        if due { RTCAudioSession.sharedInstance().useManualAudio = false }
     }
 
     /// "On" comes first because the first change of a process is compared with "off" and would be lost.
@@ -105,7 +117,7 @@ enum SystemCallAudio {
     }
 
     private static func didActivate(_ system: AVAudioSession) {
-        let repeated = lock.withLock { () -> Bool in defer { held = true; awaited = false }; return held }
+        let repeated = lock.withLock { () -> Bool in defer { held = true; awaited = false; ending = false }; return held }
         let session = RTCAudioSession.sharedInstance()
         // WebRTC counts activations: a second one without a deactivation would never be undone.
         if !repeated { session.audioSessionDidActivate(system) }

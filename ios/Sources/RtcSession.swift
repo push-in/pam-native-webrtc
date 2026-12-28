@@ -49,6 +49,7 @@ public enum WebRtcRuntime {
         let previous = sessions.removeValue(forKey: config.id)
         lock.unlock()
         previous?.close()
+        SystemCallAudio.settle()
         let session = try RtcSession(config: config, factory: factory)
         lock.lock()
         sessions[config.id] = session
@@ -78,6 +79,7 @@ public enum WebRtcRuntime {
         let session = sessions.removeValue(forKey: id)
         lock.unlock()
         session?.close()
+        if isEmpty { SystemCallAudio.settle() }
     }
 
     public static func closeAll() {
@@ -97,6 +99,7 @@ public enum WebRtcRuntime {
         let previous = medias.removeValue(forKey: config.id)
         lock.unlock()
         previous?.close()
+        SystemCallAudio.settle()
         let media = RtcLocalMedia(config: config, factory: factory)
         lock.lock()
         medias[config.id] = media
@@ -127,6 +130,7 @@ public enum WebRtcRuntime {
         let media = medias.removeValue(forKey: id)
         lock.unlock()
         media?.close()
+        if isEmpty { SystemCallAudio.settle() }
     }
 
     /// Mutes or unmutes every local microphone (CallAudio `setMicrophoneMute`).
@@ -137,6 +141,12 @@ public enum WebRtcRuntime {
         lock.unlock()
         all.forEach { $0.setMicrophone(enabled) }
         streams.forEach { $0.setMicrophone(enabled) }
+    }
+
+    static var isEmpty: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return sessions.isEmpty && medias.isEmpty
     }
 
     static var hasMicrophones: Bool {
