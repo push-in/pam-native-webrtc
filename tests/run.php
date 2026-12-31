@@ -502,7 +502,7 @@ $test('PAM Native accepts the option and turns it on only when the app asks', st
     }
 });
 
-$test('libwebrtc is pinned to one exact build per platform and the README names it', static function () use ($check): void {
+$test('libwebrtc is pinned to one exact build per platform, no older than the shipped one, and the README names it', static function () use ($check): void {
     $root = dirname(__DIR__);
     $manifest = json_decode((string) file_get_contents($root.'/pam-native.plugin.json'), true, flags: JSON_THROW_ON_ERROR);
     $readme = (string) file_get_contents($root.'/README.md');
@@ -520,6 +520,10 @@ $test('libwebrtc is pinned to one exact build per platform and the README names 
     $check($packages[0]['requirement']['kind'] === 1, 'exact iOS pin');
     $iosVersion = (string) $packages[0]['requirement']['value'];
     $check(preg_match('/^(\d+)\.\d+\.\d+$/', $iosVersion, $iosMilestone) === 1, 'iOS version');
+    // Floors: the builds with the upstream security fixes this release ships (M159 on iOS; M155 is the
+    // newest Android build on Maven Central). A revert to an older build fails here.
+    $check((int) $iosMilestone[1] >= 159, 'iOS libwebrtc is M159 or newer');
+    $check((int) $androidVersion[1] >= 155, 'Android libwebrtc is M155 or newer');
 
     $androidBuild = substr($coordinate, strlen('org.jitsi:webrtc:'));
     $check(str_contains($readme, "| Android | API 24+ | WebRTC M{$androidVersion[1]} (`org.jitsi:webrtc` {$androidBuild}"), 'README platform table names the Android build');
