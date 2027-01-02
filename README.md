@@ -54,9 +54,12 @@ The full walk-through (peer connection, group calls with `LocalMedia`, `RtcVideo
 
 | Platform | Support | Notes |
 | --- | --- | --- |
-| Android | API 24+ | WebRTC M155 (`org.jitsi:webrtc` 155.0.1) |
-| iOS | 15.0+ | WebRTC M155 (`stasel/WebRTC` 155.0.0 Swift package); not validated on a device yet |
+| Android | API 24+ | WebRTC M155 (`org.jitsi:webrtc` 155.0.1, the latest build published on Maven Central); see [libwebrtc versions](#libwebrtc-versions) |
+| iOS | 15.0+ | WebRTC M159 (`stasel/WebRTC` 159.0.0 Swift package); not validated on a device yet |
 | PAM Native | 1.57.0 to < 2.0.0 | From `pam-native.plugin.json` (plugin options); PHP 8.5+ |
+
+<a id="libwebrtc-versions"></a>
+**libwebrtc versions.** Both platforms pin an exact prebuilt libwebrtc, so a dependency resolution never changes the code that parses what the remote peer sends; a new milestone ships only with a plugin release. iOS uses the latest `stasel/WebRTC` release (M159). On Android, `org.jitsi:webrtc` 155.0.1 is the latest build on Maven Central, so Android stays on M155 until a newer build is published. Of the WebRTC fixes in Chrome 158 and 159, the one in libwebrtc itself (chromium bug 574066210, a stale receive frame transformer delegate) is reached only through encoded frame transforms (insertable streams), which this plugin does not expose.
 
 <a id="requirements"></a>
 ## <picture><img src=".github/assets/icons/shield.svg" width="22" height="22" alt=""></picture> Permissions and requirements
@@ -148,7 +151,7 @@ $pc->stats(function (?RtcStats $stats) use ($log): void {
 
 | `pushinbr/pam-native-webrtc` | `pushinbr/pam-native` | Android | iOS |
 | --- | --- | --- | --- |
-| 0.5.0 | `>=1.57.0 <2.0.0` (tested with 1.57.0) | API 24+, WebRTC M155 | 15+, WebRTC M155 |
+| 0.5.0 | `>=1.57.0 <2.0.0` (tested with 1.57.0) | API 24+, WebRTC M155 | 15+, WebRTC M159 |
 | 0.4.0 | `>=1.53.1 <2.0.0` (tested with 1.55.0) | API 24+, WebRTC M155 | 15+, WebRTC M155 |
 | 0.3.0 | `>=1.0.35 <2.0.0` (tested with 1.14.x) | API 26+, WebRTC M124 | 15+, GoogleWebRTC M124 |
 | 0.2.1 | `>=1.0.35 <2.0.0` (tested with 1.14.x) | API 26+, WebRTC M124 | 15+, GoogleWebRTC M124 |

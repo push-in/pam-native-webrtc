@@ -4,6 +4,12 @@
 
 ### Security
 
+- iOS: libwebrtc M155 → M159 (`stasel/WebRTC` 155.0.0 → 159.0.0, still an
+  exact pin). The four milestones carry the upstream WebRTC fixes up to
+  Chrome 159. The Objective-C headers are the same except for one removed
+  constant (`kRTCFieldTrialH264HighProfileKey`) that the plugin does not use,
+  so the Swift sources are unchanged. Android stays on `org.jitsi:webrtc`
+  155.0.1, the latest build on Maven Central (README, "libwebrtc versions").
 - `IceServer::turn()` marks `$credential` as `#[\SensitiveParameter]`: an
   invalid TURN URL no longer puts the credential in the exception trace.
 
