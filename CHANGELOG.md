@@ -23,8 +23,7 @@
 
 ### Changed
 
-- iOS: `UIBackgroundModes` `audio` is the `backgroundAudio` option, off by default
-  (push-in/pam-team#741). Every app with the plugin declared it, and App Review rejects apps that
+- iOS: `UIBackgroundModes` `audio` is the `backgroundAudio` option, off by default. Every app with the plugin declared it, and App Review rejects apps that
   declare background audio without playing it in the background (guideline 2.5.4).
   `pushinbr/pam-native-calls` declares the mode itself. Requires PAM Native 1.57.0 or later
   (plugin options).

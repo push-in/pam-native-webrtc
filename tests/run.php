@@ -438,7 +438,7 @@ $plist = static function (string $path) use ($check): array {
     return $values;
 };
 
-// push-in/pam-team#741 (A6 of #735): every app with the plugin declared
+// Every app with the plugin used to declare
 // UIBackgroundModes audio, a common App Review rejection (guideline 2.5.4) for
 // apps that only watch a stream or call in the foreground. It is now an option.
 $test('background audio is an option, off by default', static function () use ($check, $plist): void {
